@@ -127,7 +127,7 @@ The app was tested this way on an emulated Pixel 9 Pro with Android 17 (API 37).
 ## Using the app
 
 - **Sign in** with your Instagram username and password. Instagram may send a code by email or ask for a security check, as it does in any new browser. "Continue with Facebook" doesn't work: it needs facebook.com, which the app never opens.
-- **What you see:** stories, your feed (reels in it play right there), posts, profiles, Explore search and messages, as on instagram.com. Tapping a reel opens only that reel with its comments; there is no next reel to scroll to. There is no Reels tab in the bottom bar, no Reels tab on profiles, and Explore shows its search box without the suggestions grid.
+- **What you see:** stories, your feed (reels in it play right there), posts, profiles, Explore search and messages, as on instagram.com. Tapping a reel opens only that reel with its comments. A reel someone sent you in a chat opens in Instagram's player with sound, like, comment, share and reply; there is no next reel to scroll to. There is no Reels tab in the bottom bar, no Reels tab on profiles, and Explore shows its search box without the suggestions grid.
 - **Toolbar:** Back, Forward, Reload (shows a spinner while a page loads), Home and **More**, which has *About* and *Open Instagram link…*. A thin progress line at the top shows page loading.
 - **Android Back button or gesture:** goes back in the page history. On the first page it leaves the app as usual.
 - **Open Instagram link…:** paste a link someone sent you. A Reels link opens as that single reel. A link to another site gets the external-link prompt instead of opening.

@@ -128,6 +128,11 @@
     var MAIN = 'main, [role="main"]';
     // How far up a menu link the "slot" (the menu item as a whole) may be.
     var MAX_SLOT_DEPTH = 6;
+    // Anything a menu item's wrapper may not hold besides the link itself: the climb stops there.
+    var SLOT_STOP = 'a[href], button, [role="button"], [role="link"], [tabindex], input, textarea, select, ' +
+      'video, audio, img, svg, article, [role="article"]';
+    // Every reel has a link to its sound's page; a player item holding one is a reel.
+    var REEL_ITEM_MARK = 'a[href^="/reels/audio/"]';
 
     // ----- Redirects --------------------------------------------------------------------------
 
@@ -194,11 +199,21 @@
       for (var i = 0; i < nodes.length; i++) fn(nodes[i]);
     }
 
+    /** True when everything in parent that could be seen or used lies inside el. */
+    function holdsOnly(parent, el) {
+      var found = parent.querySelectorAll(SLOT_STOP);
+      for (var i = 0; i < found.length; i++) {
+        if (!el.contains(found[i])) return false;
+      }
+      return true;
+    }
+
     /**
-     * The menu item around a link: climbs the wrappers whose only link is this one, so hiding the item
-     * leaves no empty gap in the side menu or the bottom bar. A wrapper may hold more than the link
-     * (Instagram's logged-out bottom bar puts a badge next to it), but never another link, a form
-     * field, a video or a post; the climb stops below the bar or menu that lists the other links.
+     * The menu item around a link: climbs the wrappers that hold nothing else, so hiding the item
+     * leaves no empty gap in the side menu or the bottom bar. A wrapper may hold empty elements next
+     * to the link (Instagram's logged-out bottom bar puts an empty badge there), but no other link,
+     * button, image, icon, media, form field or post: the climb stops at the bar, menu or column that
+     * holds the other controls.
      */
     function slotOf(anchor) {
       var el = anchor;
@@ -206,8 +221,7 @@
         var parent = el.parentElement;
         if (!parent || parent === doc.body || parent === doc.documentElement) break;
         if (parent.matches('nav, ' + MAIN + ', [role="tablist"], [role="navigation"]')) break;
-        if (parent.querySelectorAll('a[href]').length !== 1) break;
-        if (parent.querySelector('input, textarea, video, article')) break;
+        if (!holdsOnly(parent, el)) break;
         el = parent;
       }
       return el;
@@ -247,6 +261,47 @@
       return blocks;
     }
 
+    /** True on the Messages pages. */
+    function onDirect() {
+      return /^\/direct\//.test(loc.pathname);
+    }
+
+    /**
+     * On phones, Instagram opens a reel shared in a chat in a full-screen player that keeps the chat's
+     * address and, on scrolling, goes on to more reels: the Reels feed under another address, which no
+     * redirect can see. The shared reel is the player's first item. Returns every later item, so hiding
+     * them leaves the shared reel (with its sound, like, comment and share buttons) and nothing to
+     * scroll on to. A list counts as a player only when its first item is a reel, so a chat's own
+     * video messages are never touched.
+     */
+    function directPlayerExtras() {
+      var extras = [];
+      if (!onDirect()) return extras;
+      var lists = [];
+      each('video', function (video) {
+        // The item is the highest ancestor holding this one video; its parent holds the other items.
+        var item = video;
+        while (item.parentElement && item.parentElement !== doc.body &&
+          item.parentElement.querySelectorAll('video').length === 1) {
+          item = item.parentElement;
+        }
+        var list = item.parentElement;
+        if (list && list !== doc.body && lists.indexOf(list) === -1) lists.push(list);
+      });
+      for (var i = 0; i < lists.length; i++) {
+        // Instagram nests the later reels in blocks of their own, so every later child holding a
+        // video counts, whatever it holds.
+        var items = [];
+        for (var child = lists[i].firstElementChild; child; child = child.nextElementSibling) {
+          if (child.querySelector('video')) items.push(child);
+        }
+        if (items.length < 2) continue;
+        if (items[0].querySelectorAll('video').length !== 1 || !items[0].querySelector(REEL_ITEM_MARK)) continue;
+        for (var j = 1; j < items.length; j++) extras.push(items[j]);
+      }
+      return extras;
+    }
+
     function pauseVideosIn(el) {
       each('video', function (video) {
         if (!video.paused) {
@@ -283,10 +338,15 @@
         if (!href || href.indexOf('/reels') === -1) return;
         var result = classifyReelUrl(href, loc.href);
         if (!result) return;
-        if (result.kind === 'feed' && !anchor.closest('article')) keep.add(slotOf(anchor));
-        else if (result.kind === 'profile-tab' && isTabLink(anchor)) keep.add(slotOf(anchor));
-        // Other Reels links (inside posts, messages, captions) stay visible; clicks on them are
-        // turned into the single reel by the click handler.
+        var url = parseUrl(href, loc.href);
+        if (result.kind === 'feed' && REELS_ROOT_PATH.test(url.pathname) && !anchor.closest('article')) {
+          keep.add(slotOf(anchor));
+        } else if (result.kind === 'profile-tab' && isTabLink(anchor)) {
+          keep.add(slotOf(anchor));
+        }
+        // Other Reels links (a reel's sound, a creator's reels, links in posts, messages, captions)
+        // stay visible; clicks on them are turned into the single reel or the home feed by the click
+        // handler.
       });
 
       // 2. The Explore suggestions grid.
@@ -294,6 +354,10 @@
         var blocks = exploreGridBlocks();
         for (var i = 0; i < blocks.length; i++) keep.add(blocks[i]);
       }
+
+      // 3. Messages: the reels a chat's reel player would scroll on to.
+      var extras = directPlayerExtras();
+      for (var k = 0; k < extras.length; k++) keep.add(extras[k]);
 
       // Apply: unhide anything Instagram reused for something else, then hide the current set.
       each('[' + ATTR_HIDDEN + ']', function (el) {

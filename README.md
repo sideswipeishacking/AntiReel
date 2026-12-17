@@ -8,7 +8,7 @@ The Reels feed is the endless swipe from one reel to the next. AntiReel removes 
 |---|---|
 | **Stories** | Work as usual |
 | **Reels in your home feed** | Play right there in the feed, as usual |
-| **Tapping a reel** (in the feed, a message, a profile, a story's "Watch full reel") | Opens **only that reel**, with its comments. There is no next reel to swipe to |
+| **Tapping a reel** (in the feed, a message, a profile, a story's "Watch full reel") | Opens **only that reel**, with its comments. There is no next reel to swipe to. In the phone app, a reel sent in a chat opens in Instagram's own player, with sound, like, comment, share and reply, and nothing after it |
 | **Reels tab** (`instagram.com/reels/`) | Gone from the menu; the address opens your home feed |
 | **A profile's Reels tab** | Hidden; `instagram.com/<name>/reels/` opens the profile |
 | **Explore** | Search works; the grid of suggested posts and reels is hidden |

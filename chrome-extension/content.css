@@ -11,7 +11,7 @@
  * so selectors needing :has() never share a rule with plain selectors.
  */
 
-/* Elements content.js has confirmed as Reels entry points (menu item, profile tab, Explore grid). */
+/* What content.js has confirmed: Reels entry points (menu item, profile tab, Explore grid) and, in chats, the reels after a shared one. */
 [data-antireel-hidden] {
   display: none !important;
 }

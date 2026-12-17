@@ -341,6 +341,69 @@ const DNR_CASES = [
   [`${IG}/explore/reels/`, null],
 ];
 
+/**
+ * Hiding rules that need a signed-in phone session or a chat to see live, checked on synthetic
+ * elements shaped like Instagram's (structure recorded on 2026-12-17) in a real Instagram page.
+ */
+async function syntheticDomChecks(page, prefix) {
+  await page.goto(`${IG}/`, 2000);
+  await page.evaluate(`history.pushState({}, '', '/direct/t/1234567890/'); true`);
+  await page.evaluate(`(() => {
+    const item = (n, t) => '<div' + (t ? ' data-t="' + t + '"' : '') + ' style="height:600px;position:relative"><video muted playsinline></video>' +
+      '<div data-t="col' + n + '"><div role="button" aria-label="Like">L</div><div role="button" aria-label="Comment">C</div>' +
+      '<a data-t="audio' + n + '" href="/reels/audio/' + n + '11/"><img alt="" width="10" height="10"></a></div>' +
+      '<a href="/reels/audio/' + n + '11/">Original audio</a></div>';
+    const player = document.createElement('div');
+    player.setAttribute('data-t', 'player');
+    player.style.cssText = 'position:fixed;left:0;top:0;width:300px;height:600px;overflow-y:scroll;z-index:2147483646;background:#000';
+    // Instagram's player: the shared reel, then one block holding the reels after it.
+    player.innerHTML = '<div>' + item(1, 'item1') + '<div data-t="rest">' + item(2) + item(3) + '</div></div>';
+    document.body.appendChild(player);
+    const chat = document.createElement('div');
+    chat.setAttribute('data-t', 'chat');
+    chat.innerHTML = '<div data-t="msg1"><video muted></video></div><div data-t="msg2"><video muted></video></div>';
+    document.body.appendChild(chat);
+    const bar = document.createElement('div');
+    bar.setAttribute('data-t', 'bar');
+    bar.style.cssText = 'display:flex';
+    bar.innerHTML = '<div><a href="/">H</a></div><div data-t="reelsitem"><a href="/reels/">R</a><div></div></div><div><a href="/explore/">E</a></div>';
+    document.body.appendChild(bar);
+    const column = document.createElement('div');
+    column.setAttribute('data-t', 'column');
+    column.innerHTML = '<div role="button" aria-label="Like">L</div><a data-t="columnreels" href="/reels/">R</a>';
+    document.body.appendChild(column);
+    return true;
+  })()`);
+  await sleep(1500);
+  const state = () => page.evaluate(`(() => {
+    const q = (t) => document.querySelector('[data-t="' + t + '"]');
+    const shown = (t) => { const e = q(t); return !!e && e.getClientRects().length > 0 && !e.closest('[data-antireel-hidden]'); };
+    const p = q('player');
+    return {
+      item1: shown('item1'), col1: shown('col1'), audio1: shown('audio1'), rest: shown('rest'),
+      // Content beyond the shared reel (desktop scrollbars shrink clientHeight, so compare with the reel).
+      scrollable: p.scrollHeight > Math.max(p.clientHeight, q('item1').offsetHeight) + 1, later: shown('later'),
+      msg2: shown('msg2'), reelsitem: shown('reelsitem'), bar: shown('bar'), column: shown('column'), columnreels: shown('columnreels'),
+      like: [...q('column').querySelectorAll('[role="button"]')].every((b) => b.getClientRects().length > 0),
+    };
+  })()`);
+  let s = await state();
+  check(`${prefix}chat reel player: the shared reel stays with its buttons and sound link`, s.item1 && s.col1 && s.audio1, JSON.stringify({ item1: s.item1, col1: s.col1, audio1: s.audio1 }));
+  check(`${prefix}chat reel player: the reels after it are hidden, nothing to scroll on to`, !s.rest && !s.scrollable, JSON.stringify({ rest: s.rest, scrollable: s.scrollable }));
+  check(`${prefix}chat video messages are untouched`, s.msg2);
+  check(`${prefix}menu item with an empty badge: hidden as a whole, the bar stays`, !s.reelsitem && s.bar);
+  check(`${prefix}Reels link next to buttons: only the link is hidden`, !s.columnreels && s.column && s.like);
+  await page.evaluate(`(() => { const d = document.createElement('div'); d.setAttribute('data-t', 'later'); d.innerHTML = '<video muted></video><a href="/reels/audio/9/">a</a>'; document.querySelector('[data-t="item1"]').parentElement.appendChild(d); return true; })()`);
+  await sleep(1200);
+  s = await state();
+  check(`${prefix}chat reel player: reels that load later are hidden too`, !s.later);
+  await page.evaluate(`history.pushState({}, '', '/'); true`);
+  await sleep(1200);
+  s = await state();
+  check(`${prefix}outside Messages the same structure is left alone`, s.rest);
+  await page.evaluate(`document.querySelectorAll('[data-t="player"], [data-t="chat"], [data-t="bar"], [data-t="column"]').forEach((e) => e.remove()); true`);
+}
+
 async function loggedOutExtensionLane() {
   const { cdp, close, userAgent } = await launchBrowser();
   const css = fs.readFileSync(path.join(EXTENSION_DIR, 'content.css'), 'utf8');
@@ -392,6 +455,8 @@ async function loggedOutExtensionLane() {
     await sleep(3000);
     await page.waitForLoad();
     check('content.js: a click on a /reels/<id>/ link opens /p/<id>/', page.requested(`${IG}/p/C0ffee00004/`), await page.evaluate('location.pathname'));
+
+    await syntheticDomChecks(page, 'content.js: ');
   } finally {
     await close();
   }
@@ -605,6 +670,8 @@ async function appBundleLane() {
     await sleep(3000);
     await page.waitForLoad();
     check('history.pushState into the Reels feed loads /p/<id>/', page.requested(`${IG}/p/C0ffee00006/`), await page.evaluate('location.pathname'));
+
+    await syntheticDomChecks(page, '');
 
     await page.goto('https://example.com/', 1000);
     const untouched = await page.evaluate(`typeof window.__antireelActive === 'undefined' && typeof window.__antireelHistoryHook === 'undefined' && !document.querySelector('style[data-antireel]')`);

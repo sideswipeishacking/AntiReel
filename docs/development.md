@@ -49,8 +49,10 @@ Checked on www.instagram.com on 2026-12-16/17, signed in, at desktop width and a
 | **`/<user>/reel/<id>/`** | A single post page on desktop | Left alone |
 | **A reel in the desktop feed** | The video sits inside `<a href="/reels/<id>/">`; a click calls `history.pushState('/reels/<id>/')` and mounts the Reels feed | Caught by the click handler (and, failing that, by the pushState hook) |
 | **A reel in the phone-width feed** | Tapping the video does not navigate; its date ("1 day ago") links to `/<user>/reel/<id>/` | Nothing to do |
-| **"Original audio"** on a reel | Links to `/reels/audio/<id>/`, a grid of more reels | Redirected to the home feed; a click in the feed does nothing |
-| **Reels menu entry** | Desktop side menu and the phone-width bottom bar: `a[href="/reels/"]`, wrapped in single-child `div`/`span`s, one item of six in the bottom bar | Hidden together with its wrappers (no gap) |
+| **"Original audio"** on a reel | Links to `/reels/audio/<id>/`, a grid of more reels. Every reel has such a link, also in the chat player below | The link stays visible; opening it goes to the home feed (a click in the feed does nothing) |
+| **A reel shared in a chat, desktop** | The shared reel is a card (`div[role="button"]`, no link). Tapping it calls `history.pushState('/reels/<id>/')` and mounts the Reels feed | Caught by the pushState hook: `/p/<id>/` opens |
+| **A reel shared in a chat, phone** (iPhone or Android web view, checked as the iPhone web view on 2026-12-17) | Tapping the card opens a full-screen player **in place**: the address stays `/direct/t/<chat>/` (only a `replaceState` to the same address). The list holds the shared reel first, then one block with the next reels from other creators; scrolling goes on through them. Each item has a video, a sound button, Like/Comment/Share/More buttons, the reel's `/reels/audio/<id>/` link and the author's `/<user>/reels/` link. The reel's ID appears nowhere in the page | No address to redirect. `content.js` hides everything after the first item, which leaves the shared reel with its buttons and nothing to scroll to; Instagram then loads no more |
+| **Reels menu entry** | Desktop side menu and the phone-width bottom bar: `a[href="/reels/"]`, wrapped in `div`/`span`s, one item of six in the bottom bar. Logged out, the bottom-bar item also holds an empty badge element | Hidden together with its wrappers (no gap) |
 | **Profile tabs** | `div[role="tablist"]` with `a[role="link"]` tabs: Posts `/<user>/`, Reels `/<user>/reels/`, Tagged `/<user>/tagged/` | The Reels tab is hidden; `/<user>/reels/` opens the profile |
 | **Explore** (`/explore/`) | The search box (`input[aria-label="Search input"]`) is inside `main`. Desktop: one column holding search, the *For you / Not personalized* tabs and the grid. Phone width: `main > nav` (search) + `main > div` (grid). Tiles link to `/p/<id>/`; many are videos | The grid is hidden at the highest level that holds no search box; its videos are paused |
 | **Stories** | `/stories/<user>/<id>/`, highlights `/stories/highlights/<id>/`; the tray is `[data-pagelet="story_tray"]`. "Watch full reel" in a story links to `/p/<id>/` | Untouched |
@@ -73,6 +75,7 @@ Brave also strips Instagram's `igsh` share parameter from links with its own int
 | Navigations that bypass `history` (Chromium's Navigation API) | `content.js` listens to `navigation`'s `navigate` event with the same rules (back/forward is left to `popstate`) |
 | Plain click on a Reels link | `content.js` intercepts it and loads `/p/<id>/`. Ctrl/Cmd/middle clicks are left alone; the new tab is redirected by `rules.json` |
 | The Reels menu entry, a profile's Reels tab, the Explore grid | `content.css` (instant) + `content.js` (throttled `MutationObserver`, at most one scan every 250 ms, no polling) |
+| A reel opened from a chat on a phone (Instagram's player keeps the chat's address) | `content.js` hides every reel after the shared one, on Messages pages only |
 
 **One classifier, three copies.** `classifyReelUrl()` in `content.js`, the regexes in `rules.json` and `getReelRedirect()` in the app's `navigationPolicy.ts` implement the same table:
 
@@ -87,9 +90,10 @@ Brave also strips Instagram's `igsh` share parameter from links with its own int
 
 **Hiding** uses only link targets, roles, landmarks and attributes the blocker sets itself, never Instagram's class names:
 
-- the Reels menu entry: `a[href="/reels/"]` outside posts, plus the single-child wrappers around it (up to six levels, stopping at `nav`, `main`, `role="tablist"` and `role="navigation"`);
+- the Reels menu entry: `a[href="/reels/"]` (the Reels feed itself, not a sound's page or a creator's reels) outside posts, plus the wrappers around it that hold nothing else: no other link, button, image, icon, media, form field or post (up to six levels, stopping at `nav`, `main`, `role="tablist"` and `role="navigation"`). Empty elements are allowed, such as the badge next to the logged-out bottom-bar link;
 - a profile's Reels tab: a `/<user>/reels/` link inside `role="tablist"`;
-- the Explore grid, only on `/explore/` itself: for each post link in `main`, the highest ancestor that holds no `input` or `textarea`. Videos in it are paused and muted. `content.css` hides the phone-width grid (`main > :not(nav):not(:has(input))`) before it paints.
+- the Explore grid, only on `/explore/` itself: for each post link in `main`, the highest ancestor that holds no `input` or `textarea`. Videos in it are paused and muted. `content.css` hides the phone-width grid (`main > :not(nav):not(:has(input))`) before it paints;
+- the reels after a shared one, only on `/direct/…` pages: for each video, the highest ancestor holding only that video is an item and its parent a list. When the list's first item holds exactly one video and a `/reels/audio/` link (a reel, not a video message), every later child holding a video is hidden, its videos paused and muted. A chat's own video messages have no such link, so a chat is never cut short.
 
 Whatever Instagram reuses for something else is shown again on the next scan. Redirects have a 3-second guard window, so they can't loop.
 
@@ -165,7 +169,7 @@ Neither platform matches these scripts per site, so the script is attached to ev
 2. Run the unit tests and the live smoke test (below).
 3. Reload the extension on the extensions page. For the app, build it again ([iPhone](build-ios.md#7-rebuild-and-update), [Android](build-android.md#option-2-build-it-yourself-with-eas)).
 
-**When Instagram changes its pages:** run the smoke test, signed in, to see which check fails. Re-check the findings in [How Instagram's pages behave](#how-instagrams-pages-behave) in DevTools. The hiding lives in `scan()`, `slotOf()` and `exploreGridBlocks()` in `content.js` and in `content.css`; the addresses in `classifyReelUrl()` and its two twins. If Instagram ever starts sending `/p/<id>/` to the Reels feed, the reel target must change in all three places (and the tests), or the redirects would loop.
+**When Instagram changes its pages:** run the smoke test, signed in, to see which check fails. The chat player rule (`directPlayerExtras()`) can't be checked live without opening someone's messages; the smoke test checks it on synthetic elements shaped like Instagram's. Re-check the findings in [How Instagram's pages behave](#how-instagrams-pages-behave) in DevTools. The hiding lives in `scan()`, `slotOf()` and `exploreGridBlocks()` in `content.js` and in `content.css`; the addresses in `classifyReelUrl()` and its two twins. If Instagram ever starts sending `/p/<id>/` to the Reels feed, the reel target must change in all three places (and the tests), or the redirects would loop.
 
 ---
 
@@ -224,7 +228,7 @@ node scripts/chrome-smoke-test.js --brave
 
 Drop `--brave` to use Google Chrome. For another Chromium build, set `CHROME_PATH` to its executable. Your normal browser profile is never touched.
 
-**Logged out** (always): a throwaway headless profile with `chrome-extension/` loaded unpacked. It checks that every redirect rule fires before the page loads, then the in-page layer in a real browser: a `pushState` into the Reels feed, Instagram's stale `replaceState`, and a click on a Reels link. Then the **app bundle** runs without the extension, injected at document start with iPhone emulation, to approximate the app's WebView. This lane runs Chromium, not WebKit and not a phone.
+**Logged out** (always): a throwaway headless profile with `chrome-extension/` loaded unpacked. It checks that every redirect rule fires before the page loads, then the in-page layer in a real browser: a `pushState` into the Reels feed, Instagram's stale `replaceState`, and a click on a Reels link. Then hiding rules on synthetic elements shaped like Instagram's: the chat reel player (shared reel kept with its buttons, later reels hidden, also ones that load later; a chat's video messages and the same structure outside Messages untouched), a menu item with an empty badge, and a Reels link next to buttons (only the link is hidden). Then the **app bundle** runs without the extension, injected at document start with iPhone emulation, to approximate the app's WebView, with the same synthetic checks. This lane runs Chromium, not WebKit and not a phone.
 
 **Signed in** (opt-in). Most of what AntiReel hides only exists for signed-in users, so this lane uses a test profile outside the repository (`ANTIREEL_PROFILE`, default `~/.antireel-brave-profile`). Sign in to it yourself once; the script never types credentials:
 
@@ -267,7 +271,7 @@ Sign in first. *Expected* applies to both columns unless noted.
 | 3 | **Stories** | Open a story from the tray, tap through | Same | Stories advance as usual |
 | 4 | **Reels tab** | Look at the side menu; type `instagram.com/reels/` | Look at the bottom bar | No Reels entry; the address opens the home feed |
 | 5 | **A Reels-feed link** | Open `https://www.instagram.com/reels/<id>/` | *More → Open Instagram link…*, paste one | Opens `/p/<id>/` |
-| 6 | **A reel shared in Messages** | Open a reel someone sent you | Same | Only that reel opens |
+| 6 | **A reel shared in Messages** | Open a reel someone sent you | Same | Extension: only that reel opens (`/p/<id>/`). App: Instagram's player shows only that reel; sound, like, comment, share and reply work, and scrolling doesn't move on |
 | 7 | **Profile** | Open any profile | Same | No Reels tab; `instagram.com/<name>/reels/` opens the profile |
 | 8 | **Explore** | Open Explore; search for something | Same | Search box and results work; no suggestions grid, nothing playing |
 | 9 | **Back / Forward / Reload** | Browser buttons after 2 to 3 navigations | Toolbar buttons and edge swipes (iPhone) | Back/Forward move through history (disabled at the ends in the app); Reload reloads with the spinner; Home opens the feed |
