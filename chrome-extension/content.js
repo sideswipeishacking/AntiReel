@@ -195,15 +195,19 @@
     }
 
     /**
-     * The menu item around a link: climbs the wrappers that hold nothing but this link, so hiding the
-     * item leaves no empty gap in the side menu or the bottom bar.
+     * The menu item around a link: climbs the wrappers whose only link is this one, so hiding the item
+     * leaves no empty gap in the side menu or the bottom bar. A wrapper may hold more than the link
+     * (Instagram's logged-out bottom bar puts a badge next to it), but never another link, a form
+     * field, a video or a post; the climb stops below the bar or menu that lists the other links.
      */
     function slotOf(anchor) {
       var el = anchor;
       for (var i = 0; i < MAX_SLOT_DEPTH; i++) {
         var parent = el.parentElement;
-        if (!parent || parent === doc.body || parent.children.length !== 1) break;
+        if (!parent || parent === doc.body || parent === doc.documentElement) break;
         if (parent.matches('nav, ' + MAIN + ', [role="tablist"], [role="navigation"]')) break;
+        if (parent.querySelectorAll('a[href]').length !== 1) break;
+        if (parent.querySelector('input, textarea, video, article')) break;
         el = parent;
       }
       return el;

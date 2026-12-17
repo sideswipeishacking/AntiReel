@@ -199,9 +199,18 @@ class Page {
       const feedVideos = all('article video');
       const postLinks = main ? [...main.querySelectorAll('a[href]')].filter((a) => /^\\/(?:[A-Za-z0-9._]{1,30}\\/)?(?:p|reel|reels)\\//.test(a.getAttribute('href'))) : [];
       const search = all('input').filter((i) => /search/i.test((i.getAttribute('aria-label') || '') + (i.getAttribute('placeholder') || '')));
+      // A hidden Reels entry must not leave an empty box behind: the first visible element above it
+      // has to be the menu itself (holding other visible links), not a leftover item wrapper.
+      const gaps = reelsNav.filter((a) => !visible(a)).map((a) => {
+        let e = a.parentElement;
+        while (e && !visible(e)) e = e.parentElement;
+        if (!e || [...e.querySelectorAll('a[href]')].some((x) => x !== a && visible(x))) return null;
+        const r = e.getBoundingClientRect();
+        return r.width * r.height > 0 ? e.tagName.toLowerCase() + ' ' + Math.round(r.width) + 'x' + Math.round(r.height) : null;
+      }).filter(Boolean);
       return {
         path: location.pathname,
-        reelsNav: reelsNav.length, reelsNavVisible: reelsNav.filter(visible).length,
+        reelsNav: reelsNav.length, reelsNavVisible: reelsNav.filter(visible).length, reelsNavGaps: gaps,
         reelsTabs: reelsTabs.length, reelsTabsVisible: reelsTabs.filter(visible).length,
         otherTabsVisible: tabs.filter((a) => !reelsTabs.includes(a)).filter(visible).length,
         storyTray: !!tray, storyTrayVisible: visible(tray),
@@ -459,7 +468,7 @@ async function loggedInExtensionLane() {
       return;
     }
     let m = await page.measure();
-    check('home: the Reels menu entry is hidden', m.reelsNav > 0 && m.reelsNavVisible === 0, `${m.reelsNavVisible}/${m.reelsNav} visible`);
+    check('home: the Reels menu entry is hidden, leaving no gap', m.reelsNav > 0 && m.reelsNavVisible === 0 && m.reelsNavGaps.length === 0, `${m.reelsNavVisible}/${m.reelsNav} visible, empty boxes left: ${JSON.stringify(m.reelsNavGaps)}`);
     check('home: the stories tray is shown', m.storyTrayVisible, `tray ${m.storyTray ? 'found' : 'missing'}`);
     check('home: feed posts are shown', m.articlesVisible > 0, `${m.articlesVisible}/${m.articles} posts visible`);
     const reelId = await scrollToFeedReel(page);
@@ -547,7 +556,7 @@ async function loggedInExtensionLane() {
     await page.goto(`${IG}/`, 5000);
     m = await page.measure();
     const bar = await page.evaluate(`['/', '/explore/', '/direct/inbox/'].filter((h) => [...document.querySelectorAll('a[href="' + h + '"]')].some((a) => a.getClientRects().length > 0 && a.getBoundingClientRect().top > innerHeight - 120))`);
-    check('phone width: the Reels entry of the bottom bar is hidden', m.reelsNav > 0 && m.reelsNavVisible === 0, `${m.reelsNavVisible}/${m.reelsNav} visible`);
+    check('phone width: the Reels entry of the bottom bar is hidden, leaving no gap', m.reelsNav > 0 && m.reelsNavVisible === 0 && m.reelsNavGaps.length === 0, `${m.reelsNavVisible}/${m.reelsNav} visible, empty boxes left: ${JSON.stringify(m.reelsNavGaps)}`);
     check('phone width: Home, Search and Messages stay in the bottom bar', bar.length === 3, JSON.stringify(bar));
     await page.send('Emulation.clearDeviceMetricsOverride');
   } finally {
@@ -578,6 +587,12 @@ async function appBundleLane() {
     const style = await page.evaluate(`(() => { const s = document.querySelector('style[data-antireel]'); return s && s.sheet ? s.sheet.cssRules.length : -1; })()`);
     check("injected <style> is accepted by Instagram's page (not blocked by its CSP)", style > 0, `${style} CSS rules active`);
     check('page hook active', (await page.evaluate('typeof window.__antireelHistoryHook')) === 'boolean');
+    const bar = await page.measure();
+    if (bar.reelsNav > 0) {
+      check("logged-out bottom bar: the Reels entry is hidden, leaving no gap", bar.reelsNavVisible === 0 && bar.reelsNavGaps.length === 0, `${bar.reelsNavVisible}/${bar.reelsNav} visible, empty boxes left: ${JSON.stringify(bar.reelsNavGaps)}`);
+    } else {
+      check('logged-out bottom bar (no Reels entry served, not exercised)', null);
+    }
 
     await page.goto(`${IG}/reels/C0ffee00005/`, 2000);
     check('directly loaded /reels/<id>/ is replaced by /p/<id>/ at document start', page.requested(`${IG}/p/C0ffee00005/`), await page.evaluate('location.pathname'));
