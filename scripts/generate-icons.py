@@ -1,4 +1,5 @@
-"""Generate the AntiReel icons (original artwork: a portrait film strip under a "no" sign).
+"""Generate the AntiReel icons (original artwork: a portrait film strip under a "no" sign in
+Instagram's colour gradient).
 
 Outputs
   chrome-extension/icons/icon{16,32,48,128}.png  rounded square, transparent corners
@@ -25,7 +26,21 @@ BG_TOP = (36, 36, 44)
 BG_BOTTOM = (16, 16, 20)
 FRAME = (245, 245, 247)
 PLAY = (30, 30, 36)
-RING = (124, 92, 255)
+
+# The "no" sign is painted in Instagram's colour gradient (yellow, orange, pink, purple, blue),
+# radiating from the bottom-left of the ring as on Instagram's own icon. Positions run from the
+# gradient's centre (0) to the point of the ring farthest from it (1), so all five colours show on
+# the ring.
+RING_GRADIENT = [
+    (0.00, (254, 218, 117)),  # #FEDA75 yellow
+    (0.10, (254, 218, 117)),
+    (0.32, (250, 126, 30)),   # #FA7E1E orange
+    (0.52, (214, 41, 118)),   # #D62976 pink
+    (0.72, (150, 47, 191)),   # #962FBF purple
+    (0.95, (79, 91, 213)),    # #4F5BD5 blue
+    (1.00, (79, 91, 213)),
+]
+GRADIENT_CENTRE = (0.30, 1.07)  # within the ring's square: 30% from the left, just below the bottom
 
 
 def background(size: int) -> Image.Image:
@@ -54,6 +69,29 @@ def sprocket_holes(size: int):
     return holes
 
 
+def gradient_colour(t: float):
+    """Colour of RING_GRADIENT at position t (0..1)."""
+    for (t0, c0), (t1, c1) in zip(RING_GRADIENT, RING_GRADIENT[1:]):
+        if t <= t1:
+            f = 0 if t1 == t0 else (t - t0) / (t1 - t0)
+            return tuple(round(a + (b - a) * f) for a, b in zip(c0, c1))
+    return RING_GRADIENT[-1][1]
+
+
+def ring_gradient(box: int) -> Image.Image:
+    """RING_GRADIENT over a square of the ring's size, RGB. Computed small and scaled up (the
+    gradient is smooth, so nothing is lost)."""
+    n = 256
+    gx, gy = GRADIENT_CENTRE
+    reach = ((0.5 - gx) ** 2 + (0.5 - gy) ** 2) ** 0.5 + 0.5  # through the ring's centre to its far edge
+    small = Image.new("RGB", (n, n))
+    small.putdata([
+        gradient_colour(min(1.0, (((x + 0.5) / n - gx) ** 2 + ((y + 0.5) / n - gy) ** 2) ** 0.5 / reach))
+        for y in range(n) for x in range(n)
+    ])
+    return small.resize((box, box), Image.BICUBIC)
+
+
 def symbol(size: int) -> Image.Image:
     """Portrait film strip with a play mark, crossed by a prohibition sign. RGBA."""
     img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
@@ -71,12 +109,18 @@ def symbol(size: int) -> Image.Image:
     cx, cy, r = size / 2 + 10 * s, size / 2, 72 * s
     draw.polygon([(cx - r * 0.8, cy - r), (cx - r * 0.8, cy + r), (cx + r, cy)], fill=PLAY)
 
-    # Prohibition ring + slash.
+    # Prohibition ring + slash: drawn as a mask, filled with the gradient.
     ring_r, width = 400 * s, 64 * s
     c = size / 2
-    draw.ellipse([c - ring_r, c - ring_r, c + ring_r, c + ring_r], outline=RING, width=round(width))
+    mask = Image.new("L", (size, size), 0)
+    mask_draw = ImageDraw.Draw(mask)
+    mask_draw.ellipse([c - ring_r, c - ring_r, c + ring_r, c + ring_r], outline=255, width=round(width))
     off = (ring_r - width / 2) * 0.7071
-    draw.line([(c - off, c - off), (c + off, c + off)], fill=RING, width=round(width))
+    mask_draw.line([(c - off, c - off), (c + off, c + off)], fill=255, width=round(width))
+    paint = Image.new("RGB", (size, size))
+    paint.paste(ring_gradient(round(2 * ring_r)), (round(c - ring_r), round(c - ring_r)))
+    paint.putalpha(mask)
+    img.alpha_composite(paint)
     return img
 
 

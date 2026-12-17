@@ -302,7 +302,7 @@ Sign in first. *Expected* applies to both columns unless noted.
 
 ## Icons
 
-The icons are original artwork (a film strip with a play mark under a "no" sign), drawn by a script:
+The icons are original artwork (a film strip with a play mark under a "no" sign in Instagram's colour gradient), drawn by a script:
 
 ```bash
 python scripts/generate-icons.py
