@@ -257,7 +257,7 @@ Results depend on what Instagram serves at the moment; a feed without a reel nea
 
 ### Android emulator testing
 
-The 1.0.0 release APK (EAS build of commit `08fe981`: 68.4 MB, `minSdkVersion` 24, `targetSdkVersion` 36, only the INTERNET permission besides Android's own receiver permission) was installed with `adb install` on the Android Studio emulator *Pixel 9 Pro*, Android 17 (API 37), Android System WebView 151, on 2026-12-17. Signed out:
+The 1.0.0 release APK (EAS build of commit `08fe981`: 68.4 MB, `minSdkVersion` 24, `targetSdkVersion` 36, only the INTERNET permission besides Android's own receiver permission) was installed with `adb install` on the Android Studio emulator *Pixel 9 Pro*, Android 17 (API 37), Android System WebView 151, on 2026-12-17. The final 1.0.0 build (commit `140ffb2`) differs from it only in the blocker's chat-player rule, which signed-out pages don't reach. Signed out:
 
 | Check | Result |
 |---|---|
