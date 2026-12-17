@@ -146,7 +146,7 @@ The release APK was tested this way on an emulated Pixel 9 Pro with Android 17 (
 
 ## Permissions and privacy
 
-- The app requests **no runtime permissions**: no camera, microphone, location, storage, contacts or notifications. Uploads go through Android's own picker, which needs none of them. Its manifest asks only for **full network access** (`INTERNET`), plus an internal permission the Android libraries declare for the app itself. (On Android 17, the system also lists *local network access* for apps built for earlier Android versions; AntiReel's manifest doesn't request it.)
+- The app requests **no runtime permissions**: no camera, microphone, location, storage, contacts or notifications. Uploads go through Android's own picker, which needs none of them. Its manifest asks only for **full network access** (`INTERNET`) and **view network connections** (`ACCESS_NETWORK_STATE`, which the update module uses to see whether the phone is online), plus an internal permission the Android libraries declare for the app itself. Neither is a runtime permission: Android doesn't ask about them. (On Android 17, the system also lists *local network access* for apps built for earlier Android versions; AntiReel's manifest doesn't request it.)
 - Camera, microphone, location, storage, overlay and vibration permissions are explicitly removed from the app's manifest (`android.blockedPermissions` in `app.json`). If a web page asks for camera or microphone, the request is refused.
 - **Cleartext HTTP is off**, and HTTPS pages may not load HTTP content (`mixedContentMode="never"`).
 - **Backups are off** (`allowBackup: false`), so the app's data, including your Instagram sign-in, isn't copied into device backups.
