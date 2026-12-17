@@ -1,0 +1,33 @@
+/*
+ * AntiReel - hide the Reels entry points before they paint.
+ * Shared by the Chrome extension (injected via manifest.json) and the iPhone/Android app (bundled into
+ * the WebView script). content.js hides the same things with a MutationObserver and also catches what
+ * these selectors cannot express (the menu item around a link, the Explore grid next to search).
+ *
+ * Instagram's class names are generated and change with every release, so these rules use only link
+ * targets, roles and attributes content.js sets.
+ *
+ * Rules are split into groups on purpose: a browser that rejects one selector drops its whole rule,
+ * so selectors needing :has() never share a rule with plain selectors.
+ */
+
+/* Elements content.js has confirmed as Reels entry points (menu item, profile tab, Explore grid). */
+[data-antireel-hidden] {
+  display: none !important;
+}
+
+/* The Reels feed link itself (side menu, bottom bar), before content.js has found its menu item. */
+a[href="/reels/"]:not(article a),
+a[href="https://www.instagram.com/reels/"]:not(article a) {
+  display: none !important;
+}
+
+/* A profile's Reels tab (the tab bar is Instagram's role="tablist"). */
+[role="tablist"] a[href$="/reels/"] {
+  display: none !important;
+}
+
+/* Explore at phone width: the search box sits in its own <nav>, the suggestions grid next to it. */
+html[data-antireel-route="explore"] main > :not(nav):not(:has(input, textarea)) {
+  display: none !important;
+}

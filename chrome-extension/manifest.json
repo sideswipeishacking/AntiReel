@@ -1,0 +1,40 @@
+{
+  "manifest_version": 3,
+  "name": "AntiReel - Reels blocker for Instagram",
+  "short_name": "AntiReel",
+  "version": "1.0.0",
+  "description": "Blocks the Instagram Reels feed. Stories and reels in your home feed keep working; a reel opens on its own.",
+  "homepage_url": "https://github.com/sideswipeishacking/AntiReel",
+  "minimum_chrome_version": "111",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "permissions": ["declarativeNetRequestWithHostAccess"],
+  "host_permissions": ["*://instagram.com/*", "*://www.instagram.com/*", "*://m.instagram.com/*"],
+  "declarative_net_request": {
+    "rule_resources": [
+      {
+        "id": "reels_redirects",
+        "enabled": true,
+        "path": "rules.json"
+      }
+    ]
+  },
+  "content_scripts": [
+    {
+      "matches": ["*://instagram.com/*", "*://www.instagram.com/*", "*://m.instagram.com/*"],
+      "js": ["page-hook.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["*://instagram.com/*", "*://www.instagram.com/*", "*://m.instagram.com/*"],
+      "js": ["content.js"],
+      "css": ["content.css"],
+      "run_at": "document_start"
+    }
+  ]
+}

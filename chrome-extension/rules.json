@@ -1,0 +1,101 @@
+[
+  {
+    "id": 1,
+    "priority": 1,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "regexSubstitution": "https://\\1instagram.com/"
+      }
+    },
+    "condition": {
+      "regexFilter": "^https?://(www\\.|m\\.|)instagram\\.com/reels/?(?:[?#].*)?$",
+      "isUrlFilterCaseSensitive": true,
+      "resourceTypes": [
+        "main_frame"
+      ]
+    }
+  },
+  {
+    "id": 2,
+    "priority": 2,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "regexSubstitution": "https://\\1instagram.com/p/\\2/"
+      }
+    },
+    "condition": {
+      "regexFilter": "^https?://(www\\.|m\\.|)instagram\\.com/reels/([A-Za-z0-9_-]+)/?(?:[?#].*)?$",
+      "isUrlFilterCaseSensitive": true,
+      "resourceTypes": [
+        "main_frame"
+      ]
+    }
+  },
+  {
+    "id": 3,
+    "priority": 3,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "regexSubstitution": "https://\\1instagram.com/"
+      }
+    },
+    "condition": {
+      "regexFilter": "^https?://(www\\.|m\\.|)instagram\\.com/reels/(?:audio(?:[/?#].*)?|[^/?#]+/[^?#]+)$",
+      "isUrlFilterCaseSensitive": true,
+      "resourceTypes": [
+        "main_frame"
+      ]
+    }
+  },
+  {
+    "id": 4,
+    "priority": 1,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "regexSubstitution": "https://\\1instagram.com/\\2/"
+      }
+    },
+    "condition": {
+      "regexFilter": "^https?://(www\\.|m\\.|)instagram\\.com/([A-Za-z0-9._]+)/reels/?(?:[?#].*)?$",
+      "isUrlFilterCaseSensitive": true,
+      "resourceTypes": [
+        "main_frame"
+      ]
+    }
+  },
+  {
+    "id": 5,
+    "priority": 4,
+    "action": {
+      "type": "allow"
+    },
+    "condition": {
+      "regexFilter": "^https?://(www\\.|m\\.|)instagram\\.com/(?:accounts|direct|explore|p|stories|tv)/reels/?(?:[?#].*)?$",
+      "isUrlFilterCaseSensitive": true,
+      "resourceTypes": [
+        "main_frame"
+      ]
+    }
+  },
+  {
+    "id": 6,
+    "priority": 2,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "regexSubstitution": "https://\\1instagram.com/p/\\2/"
+      }
+    },
+    "condition": {
+      "regexFilter": "^https?://(www\\.|m\\.|)instagram\\.com/reel/([A-Za-z0-9_-]+)/?(?:[?#].*)?$",
+      "resourceTypes": [
+        "main_frame"
+      ],
+      "isUrlFilterCaseSensitive": true
+    }
+  }
+]

@@ -1,0 +1,291 @@
+# Development
+
+How AntiReel is put together, what Instagram's pages do, how to test it, and how to fix it when Instagram changes its pages.
+
+**Contents:** [Project layout](#project-layout) · [How Instagram's pages behave](#how-instagrams-pages-behave) · [How the blocker works](#how-the-blocker-works) · [App internals](#app-internals-iphone-and-android) · [Changing the blocker](#changing-the-blocker) · [Tests](#tests) · [Manual test checklist](#manual-test-checklist) · [Icons](#icons)
+
+---
+
+## Project layout
+
+```
+chrome-extension/
+  manifest.json      MV3 manifest: one permission (declarativeNetRequestWithHostAccess) + Instagram hosts
+  rules.json         declarativeNetRequest redirects for full page loads of Reels addresses
+  page-hook.js       runs in the page ("MAIN" world): reports history.pushState/replaceState
+  content.js         the blocker: redirects + hiding (shared with the phone app; single source of truth)
+  content.css        hides Reels entry points before they paint (shared with the phone app)
+  icons/             16/32/48/128 px
+mobile-app/                      the Expo project for iPhone and Android (run all npx eas / npx expo commands here)
+  App.tsx, index.ts              entry points
+  src/BrowserScreen.tsx          WebView, toolbar, loading/error states, link prompts
+  src/navigationPolicy.ts        which URLs may load (pure functions, unit-tested)
+  src/blocker/blockerScript.generated.ts   page-hook.js + content.js + content.css bundled for the WebView
+  src/components/                toolbar, first-run notice, error panel, link dialog (Android)
+  src/firstRun.ts, src/theme.ts  first-run flag (AsyncStorage), colors
+  app.json, eas.json             Expo and EAS configuration
+  assets/                        app icon, Android adaptive icon layers, splash image
+scripts/
+  build-app-blocker.js   regenerates the app bundle from chrome-extension/
+  chrome-smoke-test.js   live test against real Instagram (logged out, signed in, app bundle)
+  generate-icons.py      regenerates all icons (needs Pillow)
+docs/                    the guides
+test.js                  unit and configuration tests (Node's built-in test runner)
+LICENSE                  MIT
+```
+
+---
+
+## How Instagram's pages behave
+
+Checked on www.instagram.com on 2026-12-16/17, signed in, at desktop width and at phone width (412 px), in Brave 1.99. The blocker is written against these findings; re-check them when something breaks.
+
+| What | Finding | Consequence for AntiReel |
+|---|---|---|
+| **The Reels feed** | `/reels/` and `/reels/<id>/` are one endless, virtualized player (`main [data-virtualized] video`); scrolling changes the address to the next reel with `history.pushState`/`replaceState` | Every `/reels/…` address is a Reels-feed address |
+| **`/reel/<id>/` on desktop** | Instagram's server answers it with a redirect to `/reels/<id>/`, i.e. into the Reels feed | `/reel/<id>/` is not a safe target; it is redirected like the feed |
+| **`/reel/<id>/` at phone width** | A single post page (one `article`, no player list) | Harmless, but treated like desktop for one consistent rule |
+| **`/p/<id>/`** (also `/<user>/p/<id>/`) | For a reel: the reel with its comments, desktop and phone width; scrolling shows "More posts from …" thumbnails, never the next reel; the address stays | **The target for every reel AntiReel opens** |
+| **`/<user>/reel/<id>/`** | A single post page on desktop | Left alone |
+| **A reel in the desktop feed** | The video sits inside `<a href="/reels/<id>/">`; a click calls `history.pushState('/reels/<id>/')` and mounts the Reels feed | Caught by the click handler (and, failing that, by the pushState hook) |
+| **A reel in the phone-width feed** | Tapping the video does not navigate; its date ("1 day ago") links to `/<user>/reel/<id>/` | Nothing to do |
+| **"Original audio"** on a reel | Links to `/reels/audio/<id>/`, a grid of more reels | Redirected to the home feed; a click in the feed does nothing |
+| **Reels menu entry** | Desktop side menu and the phone-width bottom bar: `a[href="/reels/"]`, wrapped in single-child `div`/`span`s, one item of six in the bottom bar | Hidden together with its wrappers (no gap) |
+| **Profile tabs** | `div[role="tablist"]` with `a[role="link"]` tabs: Posts `/<user>/`, Reels `/<user>/reels/`, Tagged `/<user>/tagged/` | The Reels tab is hidden; `/<user>/reels/` opens the profile |
+| **Explore** (`/explore/`) | The search box (`input[aria-label="Search input"]`) is inside `main`. Desktop: one column holding search, the *For you / Not personalized* tabs and the grid. Phone width: `main > nav` (search) + `main > div` (grid). Tiles link to `/p/<id>/`; many are videos | The grid is hidden at the highest level that holds no search box; its videos are paused |
+| **Stories** | `/stories/<user>/<id>/`, highlights `/stories/highlights/<id>/`; the tray is `[data-pagelet="story_tray"]`. "Watch full reel" in a story links to `/p/<id>/` | Untouched |
+| **Stale Reels address** | Reported by the prior-art blocker [shbernal/instagram-feed-blocker](https://github.com/shbernal/instagram-feed-blocker) (MIT): about 200 ms after you leave the Reels feed, Instagram calls `replaceState('/reels/<id>/')` while the next page (e.g. Messages) renders | `replaceState` to a Reels address is skipped, not redirected, unless the page is still on a Reels address |
+| **External links** | Go through `l.instagram.com/?u=<target>` | The app unwraps it and names the real site in its prompt |
+| **Class names** | Generated, change with every Instagram release | Nothing in AntiReel uses a class name |
+| **Automation** | Rapid page loads that switch between a desktop and a phone user agent on one signed-in session got the test account a reCAPTCHA check | The signed-in smoke test keeps one browser identity and spaces its loads |
+
+Brave also strips Instagram's `igsh` share parameter from links with its own internal redirect, before the extension's rules see the request; the rules then act on the clean address.
+
+---
+
+## How the blocker works
+
+| Situation | Handled by |
+|---|---|
+| Full page load of `/reels/`, `/reels/<id>/`, `/reel/<id>/`, `/reels/audio/…` or `/<user>/reels/` (typed address, external link, reload) | `rules.json` redirects before the page loads (Chrome DevTools shows it as *307 Internal Redirect*) |
+| In-page (SPA) navigation into the Reels feed | `page-hook.js` sees `history.pushState` before it happens; `content.js` cancels it and loads `/p/<id>/` (or the home feed) |
+| Instagram's stale `replaceState` to a Reels address | `content.js` skips the call and stays on the page; only if the page itself is on a Reels address does it replace it |
+| Navigations that bypass `history` (Chromium's Navigation API) | `content.js` listens to `navigation`'s `navigate` event with the same rules (back/forward is left to `popstate`) |
+| Plain click on a Reels link | `content.js` intercepts it and loads `/p/<id>/`. Ctrl/Cmd/middle clicks are left alone; the new tab is redirected by `rules.json` |
+| The Reels menu entry, a profile's Reels tab, the Explore grid | `content.css` (instant) + `content.js` (throttled `MutationObserver`, at most one scan every 250 ms, no polling) |
+
+**One classifier, three copies.** `classifyReelUrl()` in `content.js`, the regexes in `rules.json` and `getReelRedirect()` in the app's `navigationPolicy.ts` implement the same table:
+
+| Address (www, m or bare `instagram.com`, http or https) | Goes to |
+|---|---|
+| `/reels/`, `/reels`, `/reels/audio/…`, `/reels/<x>/<more>` | `https://<host>/` |
+| `/reels/<id>/`, `/reel/<id>/` (query and fragment dropped) | `https://<host>/p/<id>/` |
+| `/<user>/reels/` (not `accounts`, `direct`, `explore`, `p`, `stories`, `tv`) | `https://<host>/<user>/` |
+| everything else (`/p/…`, `/<user>/reel/<id>/`, `/stories/…`, `/explore/…`, `/direct/…`, other hosts) | unchanged |
+
+`test.js` runs one list of 55 addresses through all three. The rules avoid what Chrome's RE2 rejects: lookaround, backreferences, and counted repetition such as `{1,30}`, which pushes a rule past Chrome's 2 KB compiled-regex cap so that Chrome silently drops it (found by the smoke test). Overlapping rules are ordered by priority; the one `allow` rule keeps `/explore/reels/` and the like from being read as a profile tab.
+
+**Hiding** uses only link targets, roles, landmarks and attributes the blocker sets itself, never Instagram's class names:
+
+- the Reels menu entry: `a[href="/reels/"]` outside posts, plus the single-child wrappers around it (up to six levels, stopping at `nav`, `main`, `role="tablist"` and `role="navigation"`);
+- a profile's Reels tab: a `/<user>/reels/` link inside `role="tablist"`;
+- the Explore grid, only on `/explore/` itself: for each post link in `main`, the highest ancestor that holds no `input` or `textarea`. Videos in it are paused and muted. `content.css` hides the phone-width grid (`main > :not(nav):not(:has(input))`) before it paints.
+
+Whatever Instagram reuses for something else is shown again on the next scan. Redirects have a 3-second guard window, so they can't loop.
+
+The blocker is local and self-contained. It makes no network requests, and uses no `eval` and no `innerHTML`. `test.js` enforces this.
+
+---
+
+## App internals (iPhone and Android)
+
+`mobile-app/` is one Expo project for both platforms. The code is shared; the few platform differences are marked with `IS_ANDROID` in `src/BrowserScreen.tsx`.
+
+### Navigation policy (`mobile-app/src/navigationPolicy.ts`)
+
+Every main-frame navigation in the WebView goes through this policy:
+
+| Main-frame URL | Result |
+|---|---|
+| `instagram.com` and any `*.instagram.com` (www, m, help, accountscenter) | allowed |
+| Reels addresses on instagram.com / www / m (table above) | cancelled, replaced by `/p/<id>/`, the home feed or the profile |
+| `http://` Instagram URL | upgraded to `https://` (App Transport Security / Android's cleartext block stay on) |
+| `l.instagram.com/?u=<target>` (Instagram's link redirect) | an Instagram target loads directly (Reels addresses resolved); any other target is treated as that site |
+| any other website, including facebook.com | blocked; prompt naming the site with *Stay here* / *Open in Safari* (iPhone) or *Open in browser* (Android) |
+| other schemes (`instagram:`, `intent:`, `mailto:`, `data:` …) | blocked |
+| sub-frames (Instagram's `facebook.com/instagram/login_sync/` frame, embeds) | web content allowed, app-launching schemes blocked; nothing is injected into sub-frames |
+
+The WebView's `originWhitelist` is `['*']` on purpose. With anything narrower, react-native-webview hands non-matching URLs straight to `Linking.openURL`, which would open other apps on its own. With `['*']`, every URL goes through the policy above.
+
+**Android differences** (found while testing AntiShort, AntiReel's sibling, in the emulator; the code is shared):
+
+- react-native-webview on Android does not say which frame a navigation belongs to: `isTopFrame` is missing at runtime, although its TypeScript type is `boolean`. Android only asks about main-frame loads and about sub-frame loads with non-http(s) schemes, so the policy treats an unknown frame as the top frame. Content the page made itself (`about:`, `blob:`, `data:`) passes without a prompt. Without this, any website could load in the app, because a missing `isTopFrame` would read as "sub-frame".
+- If the app's JavaScript takes longer than 250 ms to answer `onShouldStartLoadWithRequest`, react-native-webview lets the navigation through. As a safety net, `onLoadStart` re-checks every main-frame load on Android, stops a load the policy does not allow, and goes back.
+
+### How the blocker gets into the page
+
+The blocker (`page-hook.js` + `content.js` + `content.css`, bundled into `src/blocker/blockerScript.generated.ts`) is passed as `injectedJavaScriptBeforeContentLoaded` with `injectedJavaScriptBeforeContentLoadedForMainFrameOnly`.
+
+- **iPhone:** react-native-webview 14 makes it a `WKUserScript` injected **at document start**, before Instagram's own scripts, in the main frame only.
+- **Android:** the library evaluates it in the main frame when the page starts loading (`onPageStarted`). Android also passes the same script as `injectedJavaScript`, which runs again when the page has loaded; the script returns immediately if it is already running in that document.
+
+Instagram's Content Security Policy accepts the `<style>` element the script adds (checked by the smoke test's app-bundle lane). If a future policy refused it, hiding would still work through the inline styles the scan sets.
+
+Neither platform matches these scripts per site, so the script is attached to every main-frame document. **Its first statement checks the hostname and returns immediately unless the page is `instagram.com`, `www.instagram.com` or `m.instagram.com`.** With the navigation policy, the only other main-frame pages possible are other Instagram subdomains, and the script does nothing there. No JavaScript bridge (`onMessage`) is exposed to web pages.
+
+### WebView and app settings
+
+- **JavaScript** is enabled because Instagram needs it. The **user agent** is not changed.
+- **TLS** checks are untouched. **iPhone:** App Transport Security is strict (`NSAppTransportSecurity: { NSAllowsArbitraryLoads: false }`, no exceptions). **Android:** cleartext traffic stays off (Android's default) and `mixedContentMode="never"`.
+- **Permissions:**
+  - Pages' live camera and microphone requests (`getUserMedia`) are denied.
+  - Uploads go through the file picker:
+    - **iPhone:** the picker offers *Take Photo or Video* and the photo library. iOS terminates an app that uses the camera without a usage text, so `app.json` declares `NSCameraUsageDescription`, `NSMicrophoneUsageDescription` and `NSPhotoLibraryUsageDescription` (each asked only when first used). There are no entitlements and no background modes.
+    - **Android:** `android.permissions` is `[]`. Camera, microphone, location, storage, overlay and vibration are listed in `android.blockedPermissions`, which removes them from the merged manifest. The picker (an Android intent) needs none of them.
+- **Android backups** are off (`allowBackup: false`), so cookies (your Instagram sign-in) aren't copied into device backups.
+- **Android Back button:** goes back in the page history (`BackHandler`); at the start of the history it leaves the app.
+- **Android menus:** `ActionSheetIOS` and `Alert.prompt` are iOS-only, so Android uses an alert with three buttons and its own link dialog (`src/components/LinkPrompt.tsx`).
+- **Android errors:** after a failed load, Android shows its own error page and reports it as a new load. The app ignores that report so its error panel stays, and *Try again* loads the URL afresh. If the page's process dies (`onRenderProcessGone`), the WebView is replaced.
+- **iPhone only:** link previews are off, so long-press previews can't load pages outside the policy; edge swipes go back and forward. Picture-in-picture is off (`allowsPictureInPictureMediaPlayback={false}`): a floating reel would defeat the point.
+- **Inline playback** is on, **fullscreen video** is allowed on Android (`allowsFullscreenVideo`), and **web inspection** is enabled only in development builds.
+
+---
+
+## Changing the blocker
+
+`chrome-extension/content.js`, `content.css` and `page-hook.js` are the **only sources** of the blocker. The iPhone/Android app gets a generated copy. After changing any of them:
+
+1. Regenerate the app bundle (from the repository root):
+
+   ```bash
+   node scripts/build-app-blocker.js
+   ```
+
+   `node scripts/build-app-blocker.js --check` only reports whether the bundle is current. `test.js` fails if it isn't.
+2. Run the unit tests and the live smoke test (below).
+3. Reload the extension on the extensions page. For the app, build it again ([iPhone](build-ios.md#7-rebuild-and-update), [Android](build-android.md#option-2-build-it-yourself-with-eas)).
+
+**When Instagram changes its pages:** run the smoke test, signed in, to see which check fails. Re-check the findings in [How Instagram's pages behave](#how-instagrams-pages-behave) in DevTools. The hiding lives in `scan()`, `slotOf()` and `exploreGridBlocks()` in `content.js` and in `content.css`; the addresses in `classifyReelUrl()` and its two twins. If Instagram ever starts sending `/p/<id>/` to the Reels feed, the reel target must change in all three places (and the tests), or the redirects would loop.
+
+---
+
+## Tests
+
+### Unit and configuration tests
+
+From the repository root (needs `npm install` in `mobile-app/` first, for the TypeScript compiler and Expo's URL polyfill):
+
+```bash
+node test.js
+```
+
+It covers:
+
+- **Redirect logic:** one table of 55 addresses is checked against all three implementations: `rules.json` (applied like Chrome does, by priority, with the `allow` rule), `content.js`, and the app's `navigationPolicy.ts`. The app policy runs twice, with Node's `URL` and with `whatwg-url-minimum`, the `URL` implementation Expo installs on the device. The table includes the Reels feed with and without query and fragment, `/reels/<id>/` and `/reel/<id>/`, the audio page, profile Reels tabs, Instagram pages that look like usernames (`/explore/reels/`), addresses that must stay unchanged (posts, `/<user>/reel/<id>/`, stories, Explore, messages), and look-alike hosts.
+- **App navigation policy:** allowed Instagram hosts, the link redirect, rejected sites (including facebook.com), blocked app schemes, sub-frame handling, pasted links.
+- **Blocker runtime** in a simulated window: redirects on load, `pushState`, the stale `replaceState`, the Navigation API, `popstate`, link clicks (including "Original audio" in the feed), the redirect guard, the host check on other pages, and document start before `<html>` exists.
+- **Configuration:**
+  - `manifest.json`: MV3, minimal permissions, files exist, MAIN-world hook.
+  - `rules.json`: ids, priorities, RE2 compatibility (no lookaround, backreferences or counted repetition), group references, exactly one `allow` rule.
+  - `content.css`: no class selectors.
+  - `app.json`: identity, EAS project link, exactly the three upload usage texts, strict ATS, no picture-in-picture or background audio, 1024 px opaque icon.
+  - No stray EAS config at the repository root.
+  - `eas.json`: internal-distribution preview profile.
+  - Dependency versions against Expo's `bundledNativeModules.json`.
+  - The WebView's security props.
+  - The generated app bundle matches the extension sources.
+  - Android: app identity, no runtime permissions, no backups, no cleartext, adaptive icons, APK build type, back button, re-injection and renderer-loss handling, and that iOS-only APIs sit behind an Android branch.
+
+More checks for the app, run from `mobile-app/`:
+
+```bash
+npx tsc --noEmit
+```
+
+```bash
+npx expo install --check
+```
+
+```bash
+npx expo-doctor
+```
+
+```bash
+npx expo export --platform ios --output-dir ../dist-check
+```
+
+The last one bundles the app with Metro into Hermes bytecode, which catches bundling errors without a cloud build. `dist-check/` is git-ignored; delete it afterwards.
+
+### Live smoke test (real Instagram)
+
+```bash
+node scripts/chrome-smoke-test.js --brave
+```
+
+Drop `--brave` to use Google Chrome. For another Chromium build, set `CHROME_PATH` to its executable. Your normal browser profile is never touched.
+
+**Logged out** (always): a throwaway headless profile with `chrome-extension/` loaded unpacked. It checks that every redirect rule fires before the page loads, then the in-page layer in a real browser: a `pushState` into the Reels feed, Instagram's stale `replaceState`, and a click on a Reels link. Then the **app bundle** runs without the extension, injected at document start with iPhone emulation, to approximate the app's WebView. This lane runs Chromium, not WebKit and not a phone.
+
+**Signed in** (opt-in). Most of what AntiReel hides only exists for signed-in users, so this lane uses a test profile outside the repository (`ANTIREEL_PROFILE`, default `~/.antireel-brave-profile`). Sign in to it yourself once; the script never types credentials:
+
+```bash
+node scripts/chrome-smoke-test.js --brave --login
+```
+
+```bash
+node scripts/chrome-smoke-test.js --brave --logged-in
+```
+
+In a visible window, it checks:
+
+- **Home:** the Reels menu entry is hidden; the stories tray and feed posts stay; a reel in the feed plays inline.
+- **Clicking a feed reel:** ends on `/p/<id>/`, with no Reels feed mounted and no next reel on scrolling.
+- **Profile (@instagram):** the Reels tab is hidden, while the other tabs and the grid stay.
+- **Stories:** a story highlight opens untouched. On desktop Instagram first asks *View as <you>?*; the script doesn't answer that for you.
+- **Typed addresses:** `/instagram/reels/` and `/reels/` redirect.
+- **Explore:** the grid is hidden, and search stays and finds results.
+- **Phone width:** the bottom bar's Reels entry is hidden.
+
+The lane is read-only. It never likes, follows, comments, posts or opens messages. It keeps one browser identity and waits about 8 seconds between page loads, because Instagram challenges sessions that look automated. If Instagram shows a security check, the lane stops and says so; solve it in the window yourself.
+
+Results depend on what Instagram serves at the moment; a feed without a reel near the top is reported as "not exercised".
+
+### Android emulator testing
+
+Not run yet for AntiReel. The release APK is to be tested on an Android Studio emulator (Pixel 9 Pro profile, Android 17 / API 37) before release.
+
+---
+
+## Manual test checklist
+
+Sign in first. *Expected* applies to both columns unless noted.
+
+| # | Test | Extension (Chrome or Brave) | App (iPhone / Android) | Expected |
+|---|---|---|---|---|
+| 1 | **Feed reels** | Scroll the home feed to a reel | Same | It plays inline; sound can be turned on |
+| 2 | **Tap a feed reel** | Click the reel's video | Tap the reel's date (phone layout) or video | Only that reel opens (`/p/<id>/`) with comments; scrolling never moves on to another reel |
+| 3 | **Stories** | Open a story from the tray, tap through | Same | Stories advance as usual |
+| 4 | **Reels tab** | Look at the side menu; type `instagram.com/reels/` | Look at the bottom bar | No Reels entry; the address opens the home feed |
+| 5 | **A Reels-feed link** | Open `https://www.instagram.com/reels/<id>/` | *More → Open Instagram link…*, paste one | Opens `/p/<id>/` |
+| 6 | **A reel shared in Messages** | Open a reel someone sent you | Same | Only that reel opens |
+| 7 | **Profile** | Open any profile | Same | No Reels tab; `instagram.com/<name>/reels/` opens the profile |
+| 8 | **Explore** | Open Explore; search for something | Same | Search box and results work; no suggestions grid, nothing playing |
+| 9 | **Back / Forward / Reload** | Browser buttons after 2 to 3 navigations | Toolbar buttons and edge swipes (iPhone) | Back/Forward move through history (disabled at the ends in the app); Reload reloads with the spinner; Home opens the feed |
+| 10 | **Links to other sites** | Click a link in a bio | Same | Browser: opens normally (the extension only acts on Instagram). App: prompt naming the real site, with *Stay here* / *Open in Safari* (Android: *Open in browser*); nothing opens on its own |
+| 11 | **App only: links to other apps** | n/a | Tap an "Open app" / `instagram://` link, if Instagram shows one | "Link not opened"; no other app opens |
+| 12 | **App only: uploads** | n/a | Start a new post or send a photo in a message, then cancel | The picker opens (iPhone: *Take Photo or Video* asks for camera access once); the app doesn't close |
+| 13 | **App only: errors** | n/a | Airplane mode, then Reload | Error panel with the reason and *Try again*; the page is not shown as loaded |
+| 14 | **App only: first-run notice** | n/a | First launch; later via *More → About Reels blocking* (Android: *More → About*) | Explains that blocking works only inside this app |
+| 15 | **Android only: Back button** | n/a | Open 2 to 3 pages, press Back (button or gesture) | Goes back one page each time; on the first page the app closes |
+
+---
+
+## Icons
+
+The icons are original artwork (a film strip with a play mark under a "no" sign), drawn by a script:
+
+```bash
+python scripts/generate-icons.py
+```
+
+This needs Pillow (`pip install pillow`) and writes `chrome-extension/icons/icon{16,32,48,128}.png`, `mobile-app/assets/icon.png` (1024 px, no alpha), `mobile-app/assets/splash-icon.png`, and the Android adaptive icon layers `adaptive-icon.png` (symbol inside the safe zone) and `adaptive-icon-monochrome.png` (themed icon). The PNGs are committed, so you only need it if you change the artwork.

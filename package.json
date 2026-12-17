@@ -1,0 +1,18 @@
+{
+  "name": "antireel",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Instagram Reels blocker: MV3 browser extension for Chrome/Brave (chrome-extension/) and Expo app for iPhone and Android (mobile-app/).",
+  "license": "MIT",
+  "homepage": "https://github.com/sideswipeishacking/AntiReel#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sideswipeishacking/AntiReel.git"
+  },
+  "scripts": {
+    "test": "node test.js",
+    "build:app-blocker": "node scripts/build-app-blocker.js",
+    "check:app-blocker": "node scripts/build-app-blocker.js --check",
+    "icons": "python scripts/generate-icons.py"
+  }
+}
