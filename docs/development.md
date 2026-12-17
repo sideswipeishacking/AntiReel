@@ -258,7 +258,7 @@ Results depend on what Instagram serves at the moment; a feed without a reel nea
 
 ### Android emulator testing
 
-The 1.0.0 release APK (EAS build of commit `08fe981`: 68.4 MB, `minSdkVersion` 24, `targetSdkVersion` 36, only the INTERNET permission besides Android's own receiver permission) was installed with `adb install` on the Android Studio emulator *Pixel 9 Pro*, Android 17 (API 37), Android System WebView 151, on 2026-12-17. The final 1.0.0 build (commit `106ef71`) differs from it in the blocker's chat-player rules, which signed-out pages don't reach, and in `expo-updates`, which adds the `ACCESS_NETWORK_STATE` permission. Signed out:
+The 1.0.0 release APK (EAS build of commit `08fe981`: 68.4 MB, `minSdkVersion` 24, `targetSdkVersion` 36, only the INTERNET permission besides Android's own receiver permission) was installed with `adb install` on the Android Studio emulator *Pixel 9 Pro*, Android 17 (API 37), Android System WebView 151, on 2026-12-17. The final 1.0.0 build (commit `43fd87f`) differs from it in the blocker's chat-player rules, which signed-out pages don't reach, in `expo-updates`, which adds the `ACCESS_NETWORK_STATE` permission, and in the icons (the "no" sign in Instagram's gradient). Signed out:
 
 | Check | Result |
 |---|---|
@@ -270,7 +270,7 @@ The 1.0.0 release APK (EAS build of commit `08fe981`: 68.4 MB, `minSdkVersion` 2
 | Airplane mode, then Reload | Error panel with the reason, *Try again* and *Instagram home* |
 | *Try again* once back online | The first builds loaded nothing when the failed page was not the start page: react-native-webview skips a source whose URL equals the page the WebView shows, which after a failure is the failed URL. Fixed (a new WebView key for every such load) and checked on the login page |
 
-**Over-the-air update**, with the final APK (commit `106ef71`): the first launch checked `u.expo.dev` and found no update (logcat tag `dev.expo.updates`: *No update available*). After `npx eas update --channel preview` (runtime 1.0.0), the next launch reported *CheckCompleteAvailable* and *DownloadCompleteWithUpdate*; the launch after that ran it (Expo's `npx eas update:insights` for the update group: 1 Android launch, 0 failed).
+**Over-the-air update**, with the APK of commit `106ef71` (the final build differs only in the icons): the first launch checked `u.expo.dev` and found no update (logcat tag `dev.expo.updates`: *No update available*). After `npx eas update --channel preview` (runtime 1.0.0), the next launch reported *CheckCompleteAvailable* and *DownloadCompleteWithUpdate*; the launch after that ran it (Expo's `npx eas update:insights` for the update group: 1 Android launch, 0 failed).
 
 Not tested on Android: anything signed in (feed, stories, chat reels, uploads), because the emulator was not signed in to Instagram. Those were checked in Brave (extension and the app bundle) and, for chat reels, against Instagram's live player as the iPhone web view.
 
