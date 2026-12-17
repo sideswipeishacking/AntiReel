@@ -84,6 +84,7 @@ The app uses Expo SDK 58, React Native 0.88.2, React 19.3.0 and `react-native-we
 |---|---|
 | `expo.owner` | **Delete** this line. `eas init` adds your own account. |
 | `expo.extra.eas.projectId` | **Delete** the whole `"extra": { … }` block. `eas init` creates a new project and adds its ID. |
+| `expo.updates` | **Delete** the whole `"updates": { … }` block: it points at the maintainer's update server. To publish updates of your own, run `npx eas update:configure` after `eas init` (below). |
 | `expo.ios.bundleIdentifier` | Set your own reverse-domain ID, for example **`com.yourname.antireel`**. Use letters, digits, hyphens and dots only. It must be unique across all of Apple. |
 
 After editing, the top of the file looks like this (with your bundle ID), and the file ends right after the `plugins` list:
@@ -111,6 +112,14 @@ npx eas init
 ```
 
 `eas init` asks which account to use and whether to create the project `antireel`. Answer yes, and it writes the new project ID (and owner) back into `app.json`.
+
+Optionally, to send fixes to your installed app over the air later ([step 7](#7-rebuild-and-update)):
+
+```bash
+npx eas update:configure
+```
+
+It adds your project's update URL to `app.json` and the `preview` channel to `eas.json`. If it also repeats entries in `android.blockedPermissions`, delete the repeats (`node test.js` reports them).
 
 Leave the rest of `app.json` as it is. In particular, keep:
 
@@ -173,7 +182,8 @@ Later builds reuse the stored certificate and profile and don't need the Apple l
 
 ## 7. Rebuild and update
 
-- **New version of AntiReel:** run `git pull` in the repository and `npm install` in `mobile-app/`, then run the build command from step 5 again. Install it from the new link; it replaces the installed app. Optionally raise `expo.ios.buildNumber` (or `expo.version`) in `app.json` first so you can tell builds apart. `eas.json` uses `appVersionSource: "local"`, so these values come from `app.json`.
+- **Updates over the air** (if you ran `npx eas update:configure` before building): a change to the app's JavaScript (the blocker, the toolbar, texts) reaches the installed app without a new build. Inside `mobile-app/`, run `npx eas update --channel preview --message "what changed"`. The app downloads it the next time it starts and uses it from the start after that (close it completely, then open it again). An update reaches only builds with the same `expo.version`.
+- **New version of AntiReel:** run `git pull` in the repository and `npm install` in `mobile-app/`, then run the build command from step 5 again. Needed for changes to `app.json`, native modules or the Expo SDK; raise `expo.version` for those, so over-the-air updates for the old version don't reach the new build. Install it from the new link; it replaces the installed app. Optionally raise `expo.ios.buildNumber` (or `expo.version`) in `app.json` first so you can tell builds apart. `eas.json` uses `appVersionSource: "local"`, so these values come from `app.json`.
 - **Another iPhone:** run `npx eas device:create` for it, then build again. EAS asks whether to add the new device to the provisioning profile. Every device change needs a new build.
 - **Expired signing:** Apple distribution certificates and ad hoc profiles expire after about a year, and the installed app stops opening when they do. Build again; EAS offers to create new credentials.
 

@@ -349,9 +349,11 @@ async function syntheticDomChecks(page, prefix) {
   await page.goto(`${IG}/`, 2000);
   await page.evaluate(`history.pushState({}, '', '/direct/t/1234567890/'); true`);
   await page.evaluate(`(() => {
-    // Each reel's video sits in a frame box; Instagram sizes the shared reel's frame after the player appears.
+    // Each reel's video sits in a frame box, but is sized by the item (as on Instagram, where the video
+    // keeps the player's width when the frame is narrower).
     const item = (n, t) => '<div' + (t ? ' data-t="' + t + '"' : '') + ' style="height:600px;position:relative">' +
-      '<div data-t="frame' + n + '" style="width:100%;height:400px;overflow:hidden"><video muted playsinline></video></div>' +
+      '<div data-t="frame' + n + '" style="width:100%;height:400px;overflow:hidden">' +
+      '<div style="position:absolute;left:0;top:0;width:100%;height:400px"><video muted playsinline style="width:100%;height:100%"></video></div></div>' +
       '<div data-t="col' + n + '"><div role="button" aria-label="Like">L</div><div role="button" aria-label="Comment">C</div>' +
       '<a data-t="audio' + n + '" href="/reels/audio/' + n + '11/"><img alt="" width="10" height="10"></a></div>' +
       '<a href="/reels/audio/' + n + '11/">Original audio</a></div>';
@@ -400,15 +402,33 @@ async function syntheticDomChecks(page, prefix) {
   s = await state();
   check(`${prefix}chat reel player: reels that load later are hidden too`, !s.later);
   // Instagram narrows the frame to 9:16 of the height by changing its style, without adding elements
-  // (in the app the frame then cuts off the buttons): AntiReel must notice the size change and widen it.
-  await page.evaluate(`(() => { document.querySelector('[data-t="frame1"]').style.width = '120px'; return true; })()`);
-  await sleep(1200);
-  const frame = () => page.evaluate(`(() => {
-    const f = document.querySelector('[data-t="frame1"]');
-    return { width: Math.round(f.getBoundingClientRect().width), full: Math.round(f.parentElement.parentElement.getBoundingClientRect().width), marked: f.hasAttribute('data-antireel-widened') };
+  // (in the app the frame then cuts off the buttons). AntiReel must widen it before it is painted, so
+  // the frame is measured in the task right after the next frame is drawn.
+  const AFTER_PAINT = `new Promise((done) => requestAnimationFrame(() => { const c = new MessageChannel(); c.port1.onmessage = () => done(); c.port2.postMessage(0); }))`;
+  const frameState = (t, list) => `(() => { const f = document.querySelector('[data-t="${t}"]'); return { width: Math.round(f.getBoundingClientRect().width), full: Math.round(document.querySelector('${list}').getBoundingClientRect().width), marked: f.hasAttribute('data-antireel-widened') }; })()`;
+  let f = await page.evaluate(`(async () => {
+    document.querySelector('[data-t="frame1"]').style.width = '120px';
+    await ${AFTER_PAINT};
+    return ${frameState('frame1', '[data-t="item1"]')};
   })()`);
-  let f = await frame();
-  check(`${prefix}chat reel player: a frame narrowed after it appears is widened to the player`, f.marked && f.width >= f.full - 1, JSON.stringify(f));
+  check(`${prefix}chat reel player: a frame narrowed after it appears is already full width in the next painted frame`, f.marked && f.width >= f.full - 1, JSON.stringify(f));
+  // A player holding only the shared reel (Instagram adds the next reels seconds later), its frame
+  // narrow from the start: full width in the first painted frame.
+  const solo = await page.evaluate(`(async () => {
+    const solo = document.createElement('div');
+    solo.setAttribute('data-t', 'solo');
+    solo.style.cssText = 'position:fixed;left:0;top:0;width:300px;height:600px;overflow-y:scroll;scrollbar-width:none;z-index:2147483647;background:#000';
+    solo.innerHTML = '<div><div data-t="soloitem" style="height:600px;position:relative">' +
+      '<div data-t="soloframe" style="width:120px;height:400px;overflow:hidden"><div style="position:absolute;left:0;top:0;width:100%;height:400px"><video muted playsinline style="width:100%;height:100%"></video></div></div>' +
+      '<div role="button" aria-label="Like">L</div><a href="/reels/audio/77/">Original audio</a></div></div>';
+    document.body.appendChild(solo);
+    await ${AFTER_PAINT};
+    const result = ${frameState('soloframe', '[data-t="soloitem"]')};
+    solo.remove();
+    return result;
+  })()`);
+  check(`${prefix}chat reel player with only the shared reel: its frame is full width in the first painted frame`, solo.marked && solo.width >= solo.full - 1, JSON.stringify(solo));
+  const frame = () => page.evaluate(frameState('frame1', '[data-t="item1"]'));
   await page.evaluate(`history.pushState({}, '', '/'); true`);
   await sleep(1200);
   s = await state();

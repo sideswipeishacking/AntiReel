@@ -874,6 +874,27 @@ describe('Expo app configuration', () => {
     if (expo.owner !== undefined) assert.match(expo.owner, /^[a-z0-9][a-z0-9_-]*$/i);
   });
 
+  test('over-the-air updates come only from the linked EAS project, on the preview channel', () => {
+    // expo-updates checks https://u.expo.dev/<project id> at launch; a fork that unlinks the project
+    // must drop the URL too (`npx eas update:configure` writes it back for its own project).
+    const projectId = expo.extra && expo.extra.eas && expo.extra.eas.projectId;
+    if (projectId === undefined) {
+      assert.equal(expo.updates, undefined, 'update URL without an EAS project id');
+      return;
+    }
+    assert.ok(pkg.dependencies['expo-updates'], 'expo-updates installed');
+    assert.equal(expo.updates.url, `https://u.expo.dev/${projectId}`);
+    // An update reaches only builds with the same runtime version: the app version (1.0.0). Native
+    // changes need a new version and a new build.
+    assert.deepEqual(expo.runtimeVersion, { policy: 'appVersion' });
+    assert.equal(easJson.build.preview.channel, 'preview');
+  });
+
+  test('Android blocked permissions are listed once each', () => {
+    const list = expo.android.blockedPermissions;
+    assert.equal(new Set(list).size, list.length);
+  });
+
   test('no stray Expo/EAS config outside mobile-app (EAS must be run from mobile-app/)', () => {
     for (const file of ['app.json', 'app.config.js', 'app.config.ts', 'eas.json']) {
       assert.ok(!fs.existsSync(path.join(ROOT, file)), `${file} at the repository root`);

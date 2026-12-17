@@ -267,23 +267,24 @@
       return /^\/direct\//.test(loc.pathname);
     }
 
-    /**
-     * On phones, Instagram opens a reel shared in a chat in a full-screen player that keeps the chat's
-     * address and, on scrolling, goes on to more reels: the Reels feed under another address, which no
-     * redirect can see. The shared reel is the player's first item. Returns each player's list, the
-     * shared reel and every later item, so hiding those leaves the shared reel (with its sound, like,
-     * comment and share buttons) and nothing to scroll on to. A list counts as a player only when its
-     * first item is a reel, so a chat's own video messages are never touched.
-     */
-    // Rescans when a watched chat-player box changes size (no polling: the browser reports it).
+    // Rescans at once when a watched chat-player box changes size. The browser reports that after
+    // layout and before painting, so a change made in the scan is on screen in the same frame. No
+    // polling: only boxes of a chat's reel player are watched.
     var sizeObserver = typeof win.ResizeObserver === 'function' ?
-      new win.ResizeObserver(function () { scheduleScan(); }) : null;
+      new win.ResizeObserver(function () { runScanNow(); }) : null;
     var watched = [];
 
     function watchSize(el) {
       if (!sizeObserver || watched.indexOf(el) !== -1) return;
       watched.push(el);
       sizeObserver.observe(el);
+    }
+
+    function unwatchSize(el) {
+      var i = watched.indexOf(el);
+      if (i === -1) return;
+      watched.splice(i, 1);
+      sizeObserver.unobserve(el);
     }
 
     function forgetDetached() {
@@ -295,6 +296,14 @@
       });
     }
 
+    /**
+     * On phones, Instagram opens a reel shared in a chat in a full-screen player that keeps the chat's
+     * address and, on scrolling, goes on to more reels: the Reels feed under another address, which no
+     * redirect can see. The shared reel is the player's first item. Returns each player's list, the
+     * shared reel and every later item, so hiding those leaves the shared reel (with its sound, like,
+     * comment and share buttons) and nothing to scroll on to. A list counts as a player only when its
+     * first item is a reel, so a chat's own video messages are never touched.
+     */
     function directPlayers() {
       var players = [];
       if (!onDirect()) return players;
@@ -323,26 +332,65 @@
       return players;
     }
 
+    function scrolls(el) {
+      var overflow = win.getComputedStyle ? win.getComputedStyle(el).overflowY : '';
+      return overflow === 'scroll' || overflow === 'auto';
+    }
+
     /**
-     * Instagram sizes the player's frame to a 9:16 box from the available height but lays the video
-     * and its buttons out over the full width. When the area is wider than 9:16 (in the app, its
+     * Instagram sizes a chat reel player's frame to 9:16 of the available height, while the video and
+     * its buttons span the player's full width. When the player is wider than 9:16 (in the app, its
      * toolbar and Instagram's reply bar take height), the frame cuts off the right side: a black
-     * stripe over the sound, like, comment and share buttons. Adds to `widen` every box from the shared
-     * reel down to its video that is narrower than the player (or was widened before); content.css
-     * makes those at least as wide as the player. Instagram sets the frame's size after the player
-     * appears (and again when the keyboard opens or the phone turns), without adding elements, so the
-     * boxes are also watched for size changes.
+     * stripe over the sound, like, comment and share buttons. Adds to `widen` every box between a
+     * reel's video and the player that is narrower than the video (or was widened before);
+     * content.css makes those at least as wide as their parent.
+     *
+     * Nothing here waits for the reels after the shared one (Instagram loads those seconds later), and
+     * it all happens before the frame is painted: a scan runs at once when a video or a reel's sound
+     * link is added on a Messages page, and when a watched box changes size (Instagram sizes the frame
+     * after the player appears, and again when the keyboard opens or the phone turns, without adding
+     * elements). A video counts only when it spans the player and sits with a reel's sound link, so a
+     * chat's own video messages are never widened.
      */
-    function widenPlayerFrame(player, widen) {
-      var full = player.list.getBoundingClientRect().width;
-      var video = player.shared.querySelector('video');
-      if (!full || !video) return;
-      for (var el = video.parentElement; el && el !== player.list; el = el.parentElement) {
-        watchSize(el);
-        var width = el.getBoundingClientRect().width;
-        if (el.hasAttribute(ATTR_WIDENED) || (width > 0 && width < full - 1)) widen.add(el);
-        if (el === player.shared) break;
-      }
+    function reelFrames(widen) {
+      if (!onDirect()) return;
+      each('video', function (video) {
+        if (video.closest('[' + ATTR_HIDDEN + ']')) return;
+        // The boxes holding only this video, up to the player's scrolling list (or the page).
+        var chain = [];
+        for (var el = video.parentElement; el && el !== doc.body && el !== doc.documentElement &&
+          el.querySelectorAll('video').length === 1; el = el.parentElement) {
+          chain.push(el);
+        }
+        if (!chain.length || !chain[chain.length - 1].querySelector(REEL_ITEM_MARK)) return;
+        for (var i = 0; i < chain.length; i++) {
+          if (scrolls(chain[i])) {
+            chain.length = i + 1;
+            break;
+          }
+        }
+        var top = chain[chain.length - 1];
+        if (!top.querySelector(REEL_ITEM_MARK)) return;
+        watchSize(video);
+        var videoWidth = video.getBoundingClientRect().width;
+        var spans = videoWidth > 0 && videoWidth >= top.getBoundingClientRect().width * 0.9;
+        for (var j = 0; j < chain.length; j++) {
+          var box = chain[j];
+          if (box.hasAttribute(ATTR_WIDENED)) {
+            widen.add(box);
+            continue;
+          }
+          var width = box.getBoundingClientRect().width;
+          if (spans && width > 0 && width < videoWidth - 1) {
+            // Marked boxes keep their width through content.css; watching them would only report
+            // the change this scan makes.
+            widen.add(box);
+            unwatchSize(box);
+          } else {
+            watchSize(box);
+          }
+        }
+      });
     }
 
     function pauseVideosIn(el) {
@@ -398,20 +446,11 @@
         for (var i = 0; i < blocks.length; i++) keep.add(blocks[i]);
       }
 
-      // 3. Messages: the reels a chat's reel player would scroll on to, and its frame.
-      var widen = new Set();
-      forgetDetached();
+      // 3. Messages: the reels a chat's reel player would scroll on to.
       var players = directPlayers();
       for (var k = 0; k < players.length; k++) {
         for (var m = 0; m < players[k].extras.length; m++) keep.add(players[k].extras[m]);
-        widenPlayerFrame(players[k], widen);
       }
-      each('[' + ATTR_WIDENED + ']', function (el) {
-        if (!widen.has(el)) el.removeAttribute(ATTR_WIDENED);
-      });
-      widen.forEach(function (el) {
-        if (!el.hasAttribute(ATTR_WIDENED)) el.setAttribute(ATTR_WIDENED, '');
-      });
 
       // Apply: unhide anything Instagram reused for something else, then hide the current set.
       each('[' + ATTR_HIDDEN + ']', function (el) {
@@ -420,6 +459,17 @@
       keep.forEach(function (el) {
         hide(el);
         pauseVideosIn(el);
+      });
+
+      // 4. Messages: the frame of a chat's reel player (after hiding, so hidden reels are skipped).
+      var widen = new Set();
+      forgetDetached();
+      reelFrames(widen);
+      each('[' + ATTR_WIDENED + ']', function (el) {
+        if (!widen.has(el)) el.removeAttribute(ATTR_WIDENED);
+      });
+      widen.forEach(function (el) {
+        if (!el.hasAttribute(ATTR_WIDENED)) el.setAttribute(ATTR_WIDENED, '');
       });
     }
 
@@ -464,6 +514,21 @@
       scanTimer = win.setTimeout(runScan, wait);
     }
 
+    // A scan right now, for changes that must not reach the screen first.
+    function runScanNow() {
+      if (scanTimer) {
+        win.clearTimeout(scanTimer);
+        scanTimer = 0;
+      }
+      runScan();
+    }
+
+    function addsReelPart(node) {
+      var selector = 'video, ' + REEL_ITEM_MARK;
+      return (typeof node.matches === 'function' && node.matches(selector)) ||
+        (typeof node.querySelector === 'function' && !!node.querySelector(selector));
+    }
+
     function runScan() {
       scanTimer = 0;
       lastScanAt = Date.now();
@@ -481,20 +546,30 @@
     var observer = new MutationObserver(function (records) {
       // Runs before the next paint, so the stylesheet lands as soon as <html>/<head> exist.
       if (needsStyle()) tryEnsureStyle();
+      // On Messages pages, a video or a reel's sound link being added may be a chat's reel player:
+      // scan now, before it is painted, so its frame is never drawn cut off. Elsewhere, and for
+      // everything else, the throttled scan is enough.
+      var direct = onDirect();
+      var changed = false;
       for (var i = 0; i < records.length; i++) {
         var record = records[i];
         if (record.type === 'attributes') {
-          scheduleScan();
-          return;
-        }
-        var added = record.addedNodes;
-        for (var j = 0; j < added.length; j++) {
-          if (added[j].nodeType === 1) {
-            scheduleScan();
-            return;
+          changed = true;
+        } else {
+          var added = record.addedNodes;
+          for (var j = 0; j < added.length; j++) {
+            if (added[j].nodeType !== 1) continue;
+            changed = true;
+            if (direct && addsReelPart(added[j])) {
+              runScanNow();
+              return;
+            }
+            if (!direct) break;
           }
         }
+        if (changed && !direct) break;
       }
+      if (changed) scheduleScan();
     });
 
     // ----- Wiring -----------------------------------------------------------------------------------

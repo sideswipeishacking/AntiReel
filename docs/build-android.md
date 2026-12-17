@@ -27,7 +27,9 @@ The APK is built by EAS Build from this repository and signed with the project's
 - Windows: `certutil -hashfile AntiReel-android.apk SHA256`
 - macOS / Linux: `shasum -a 256 AntiReel-android.apk`
 
-**Update:** download the newer APK from Releases and install it over the old one. Your app data (for example your Instagram sign-in) is kept, because every release is signed with the same key.
+**Updates over the air:** fixes to the blocker and the app's screens arrive without a new APK. The app checks for one each time it starts, downloads it in the background and uses it from the next start (close AntiReel completely, then open it again). A new APK is only needed when a release says so (new app version).
+
+**Update to a new APK:** download the newer APK from Releases and install it over the old one. Your app data (for example your Instagram sign-in) is kept, because every release is signed with the same key.
 
 **Uninstall:** long-press the AntiReel icon → **Uninstall** (or *Settings → Apps → AntiReel → Uninstall*).
 
@@ -63,6 +65,7 @@ Builds a signed APK in Expo's cloud. **No Android Studio, no Mac and no Google P
    |---|---|
    | `expo.owner` | **Delete** this line. |
    | `expo.extra` | **Delete** the whole `"extra": { … }` block. `eas init` adds your own project ID. |
+   | `expo.updates` | **Delete** the whole `"updates": { … }` block: it points at the maintainer's update server. To publish updates of your own, run `npx eas update:configure` after `eas init` (step 3). |
    | `expo.android.package` | Your own ID, for example **`com.yourname.antireel`**. Letters, digits and underscores; every part starts with a letter. |
    | `expo.ios.bundleIdentifier` | The same ID, if you also build for iPhone ([build-ios.md](build-ios.md)). |
 
@@ -90,7 +93,9 @@ Builds a signed APK in Expo's cloud. **No Android Studio, no Mac and no Google P
 
 **Keep your key.** If you publish your own builds, keep a backup of the keystore: `npx eas credentials -p android` (inside `mobile-app/`) shows it and offers to download it. Without that key, future versions can't be installed over existing ones.
 
-**New version:** run `git pull` and `npm install`, raise `expo.android.versionCode` (and optionally `expo.version`) in `app.json`, and build again. `eas.json` uses `appVersionSource: "local"`, so these numbers come from `app.json`.
+**Updates over the air** (only if you ran `npx eas update:configure`): a change to the app's JavaScript (the blocker, the toolbar, texts) can reach installed copies without a new build. Inside `mobile-app/`, run `npx eas update --channel preview --message "what changed"`. An update reaches only builds with the same `expo.version` (the runtime version).
+
+**New version:** for changes to `app.json`, native modules or the Expo SDK, run `git pull` and `npm install`, raise `expo.version` and `expo.android.versionCode` in `app.json`, and build again. `eas.json` uses `appVersionSource: "local"`, so these numbers come from `app.json`.
 
 ---
 
@@ -145,7 +150,7 @@ The release APK was tested this way on an emulated Pixel 9 Pro with Android 17 (
 - Camera, microphone, location, storage, overlay and vibration permissions are explicitly removed from the app's manifest (`android.blockedPermissions` in `app.json`). If a web page asks for camera or microphone, the request is refused.
 - **Cleartext HTTP is off**, and HTTPS pages may not load HTTP content (`mixedContentMode="never"`).
 - **Backups are off** (`allowBackup: false`), so the app's data, including your Instagram sign-in, isn't copied into device backups.
-- The app collects and sends nothing itself. The only thing it stores is whether you have dismissed the first-run notice. The blocker script is bundled in the app and never downloaded.
+- The app collects and sends nothing itself. The only thing it stores is whether you have dismissed the first-run notice. The app's code, the blocker included, is bundled in the app. At each launch the app asks Expo's update server (`u.expo.dev`) whether there is a newer version of that code for its app version; the request carries the platform, the app version, the update channel and a random ID per install, which Expo uses to count installs. A downloaded update takes effect the next time the app starts.
 
 ---
 

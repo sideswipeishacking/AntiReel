@@ -45,6 +45,8 @@ There is no button or popup; it simply works on instagram.com. The full guide co
 2. Open it and allow your browser or Files app to install it when Android asks.
 3. Open **AntiReel** and sign in to Instagram with your username and password.
 
+Fixes to the blocker arrive over the air: the app downloads them when it starts and uses them from the next start.
+
 It isn't on the Play Store, so Android treats it as an "unknown app"; Play Protect may ask you to confirm. The full guide covers checking the download, updating, building your own APK with Expo's cloud, trying it in the Android Studio emulator, and troubleshooting: **[docs/build-android.md](docs/build-android.md)**.
 
 ### iPhone app
@@ -90,7 +92,7 @@ Then point the project at your own Expo account and bundle ID, register your iPh
 None of the parts collects, stores or sends any data, and none contains analytics.
 
 - **Extension:** one permission, *Read and change your data on instagram.com, www.instagram.com and m.instagram.com*. No background worker, no storage, no network requests of its own. It does nothing on any other website.
-- **Phone apps:** no location, contacts, tracking or notifications. On iPhone, Instagram's upload picker can use the **camera, microphone and photo library**; iOS asks you the first time, and never otherwise. On Android the app has no camera, microphone or storage permission at all: uploads go through Android's own picker. The only permission that matters is network access, and app backups are off. The only thing the apps store themselves is whether you have dismissed the first-run notice. The blocker script is bundled in the app and never downloaded.
+- **Phone apps:** no location, contacts, tracking or notifications. On iPhone, Instagram's upload picker can use the **camera, microphone and photo library**; iOS asks you the first time, and never otherwise. On Android the app has no camera, microphone or storage permission at all: uploads go through Android's own picker. The only permission that matters is network access, and app backups are off. The only thing the apps store themselves is whether you have dismissed the first-run notice. The app's code, the blocker included, is bundled in the app. At each launch the app asks Expo's update server (`u.expo.dev`) whether there is a newer version of that code for its app version; the request carries the platform, the app version, the update channel and a random ID per install, which Expo uses to count installs. A downloaded update takes effect the next time the app starts.
 
 Instagram itself sees your activity as it would in any browser.
 
@@ -103,17 +105,17 @@ Instagram itself sees your activity as it would in any browser.
 
 ## What has been tested
 
-- **Extension:** 191 unit and configuration tests, plus a live smoke test against real Instagram in Brave 1.99 (52 checks, all passing on 2026-12-17):
+- **Extension:** 193 unit and configuration tests, plus a live smoke test against real Instagram in Brave 1.99 (54 checks, all passing on 2026-12-17):
   - **logged out, throwaway profile:** every redirect rule fires before the page loads; in-page navigation, clicks and Instagram's stale Reels address are handled;
   - **signed in, test account:**
     - the Reels menu entry, the profile Reels tab and the Explore grid are hidden, with no empty gap left;
     - stories, feed posts and Explore search stay;
     - a reel in the feed plays inline;
     - clicking it opens only that reel, with no Reels feed behind it;
-  - **hiding rules on synthetic Instagram-shaped elements:** the chat reel player keeps only the shared reel at full width, and buttons next to a Reels link stay.
+  - **hiding rules on synthetic Instagram-shaped elements:** the chat reel player keeps only the shared reel, at full width from the first painted frame, and buttons next to a Reels link stay.
 - **App blocker** (the same script the phone apps inject): the same unit tests, and the smoke test's iPhone-emulation lane on real Instagram. Instagram's page accepts its stylesheet, and the redirects work at document start. A reel shared in a chat was checked against Instagram's live player as the iPhone web view at the app's size (393 × 700 points, also with the keyboard's height taken away): the shared reel fills the width and keeps its sound, like, comment and share buttons, and nothing scrolls on.
 - **Android app:** the release APK on the Android Studio emulator (Pixel 9 Pro, Android 17), signed out: first-run notice, bottom bar, blocked app links, Back button, error panel and *Try again*. Signed-in use, including uploads, has not been tested on Android yet. See [docs/development.md](docs/development.md#android-emulator-testing).
-- **iPhone app:** built with EAS and installed on an iPhone. There, a reel shared in a chat first lost its buttons and scrolled on to more reels; with that fixed, Instagram's frame still cut off the right side (a black stripe over the buttons, as Instagram's own page does at that size). This version fixes both.
+- **iPhone app:** built with EAS and installed on an iPhone. There, a reel shared in a chat first lost its buttons and scrolled on to more reels; with that fixed, Instagram's frame still cut off the right side (a black stripe over the buttons, as Instagram's own page does at that size). The next build widened it, but only once Instagram had loaded the following reels, a few seconds in. This version widens it before it is first drawn (checked frame by frame on the live player: no frame with the stripe).
 
 Details and commands: [docs/development.md](docs/development.md#tests).
 
