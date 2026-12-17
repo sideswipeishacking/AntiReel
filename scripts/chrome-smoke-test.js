@@ -349,7 +349,9 @@ async function syntheticDomChecks(page, prefix) {
   await page.goto(`${IG}/`, 2000);
   await page.evaluate(`history.pushState({}, '', '/direct/t/1234567890/'); true`);
   await page.evaluate(`(() => {
-    const item = (n, t) => '<div' + (t ? ' data-t="' + t + '"' : '') + ' style="height:600px;position:relative"><video muted playsinline></video>' +
+    // Each reel's video sits in a frame box; Instagram sizes the shared reel's frame after the player appears.
+    const item = (n, t) => '<div' + (t ? ' data-t="' + t + '"' : '') + ' style="height:600px;position:relative">' +
+      '<div data-t="frame' + n + '" style="width:100%;height:400px;overflow:hidden"><video muted playsinline></video></div>' +
       '<div data-t="col' + n + '"><div role="button" aria-label="Like">L</div><div role="button" aria-label="Comment">C</div>' +
       '<a data-t="audio' + n + '" href="/reels/audio/' + n + '11/"><img alt="" width="10" height="10"></a></div>' +
       '<a href="/reels/audio/' + n + '11/">Original audio</a></div>';
@@ -397,10 +399,21 @@ async function syntheticDomChecks(page, prefix) {
   await sleep(1200);
   s = await state();
   check(`${prefix}chat reel player: reels that load later are hidden too`, !s.later);
+  // Instagram narrows the frame to 9:16 of the height by changing its style, without adding elements
+  // (in the app the frame then cuts off the buttons): AntiReel must notice the size change and widen it.
+  await page.evaluate(`(() => { document.querySelector('[data-t="frame1"]').style.width = '120px'; return true; })()`);
+  await sleep(1200);
+  const frame = () => page.evaluate(`(() => {
+    const f = document.querySelector('[data-t="frame1"]');
+    return { width: Math.round(f.getBoundingClientRect().width), full: Math.round(f.parentElement.parentElement.getBoundingClientRect().width), marked: f.hasAttribute('data-antireel-widened') };
+  })()`);
+  let f = await frame();
+  check(`${prefix}chat reel player: a frame narrowed after it appears is widened to the player`, f.marked && f.width >= f.full - 1, JSON.stringify(f));
   await page.evaluate(`history.pushState({}, '', '/'); true`);
   await sleep(1200);
   s = await state();
-  check(`${prefix}outside Messages the same structure is left alone`, s.rest);
+  f = await frame();
+  check(`${prefix}outside Messages the same structure is left alone`, s.rest && !f.marked && f.width === 120, JSON.stringify({ rest: s.rest, frame: f }));
   await page.evaluate(`document.querySelectorAll('[data-t="player"], [data-t="chat"], [data-t="bar"], [data-t="column"]').forEach((e) => e.remove()); true`);
 }
 

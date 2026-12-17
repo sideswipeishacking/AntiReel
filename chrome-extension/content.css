@@ -16,6 +16,13 @@
   display: none !important;
 }
 
+/* A chat's reel player whose frame content.js found narrower than the player (it would cut off the
+   reel's buttons): at least as wide as the player, never narrower than Instagram made it. */
+[data-antireel-widened] {
+  min-width: 100% !important;
+  max-width: none !important;
+}
+
 /* The Reels feed link itself (side menu, bottom bar), before content.js has found its menu item. */
 a[href="/reels/"]:not(article a),
 a[href="https://www.instagram.com/reels/"]:not(article a) {

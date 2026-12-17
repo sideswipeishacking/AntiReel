@@ -117,6 +117,7 @@
     var ATTR_HIDDEN = 'data-antireel-hidden';
     var ATTR_ROUTE = 'data-antireel-route';
     var ATTR_PAUSED = 'data-antireel-paused';
+    var ATTR_WIDENED = 'data-antireel-widened';
     var SCAN_THROTTLE_MS = 250;
     var REDIRECT_GUARD_MS = 3000;
     // Set only by the app bundle; the Chrome extension ships content.css through the manifest.
@@ -269,14 +270,34 @@
     /**
      * On phones, Instagram opens a reel shared in a chat in a full-screen player that keeps the chat's
      * address and, on scrolling, goes on to more reels: the Reels feed under another address, which no
-     * redirect can see. The shared reel is the player's first item. Returns every later item, so hiding
-     * them leaves the shared reel (with its sound, like, comment and share buttons) and nothing to
-     * scroll on to. A list counts as a player only when its first item is a reel, so a chat's own
-     * video messages are never touched.
+     * redirect can see. The shared reel is the player's first item. Returns each player's list, the
+     * shared reel and every later item, so hiding those leaves the shared reel (with its sound, like,
+     * comment and share buttons) and nothing to scroll on to. A list counts as a player only when its
+     * first item is a reel, so a chat's own video messages are never touched.
      */
-    function directPlayerExtras() {
-      var extras = [];
-      if (!onDirect()) return extras;
+    // Rescans when a watched chat-player box changes size (no polling: the browser reports it).
+    var sizeObserver = typeof win.ResizeObserver === 'function' ?
+      new win.ResizeObserver(function () { scheduleScan(); }) : null;
+    var watched = [];
+
+    function watchSize(el) {
+      if (!sizeObserver || watched.indexOf(el) !== -1) return;
+      watched.push(el);
+      sizeObserver.observe(el);
+    }
+
+    function forgetDetached() {
+      if (!sizeObserver) return;
+      watched = watched.filter(function (el) {
+        if (el.isConnected) return true;
+        sizeObserver.unobserve(el);
+        return false;
+      });
+    }
+
+    function directPlayers() {
+      var players = [];
+      if (!onDirect()) return players;
       var lists = [];
       each('video', function (video) {
         // The item is the highest ancestor holding this one video; its parent holds the other items.
@@ -297,9 +318,31 @@
         }
         if (items.length < 2) continue;
         if (items[0].querySelectorAll('video').length !== 1 || !items[0].querySelector(REEL_ITEM_MARK)) continue;
-        for (var j = 1; j < items.length; j++) extras.push(items[j]);
+        players.push({ list: lists[i], shared: items[0], extras: items.slice(1) });
       }
-      return extras;
+      return players;
+    }
+
+    /**
+     * Instagram sizes the player's frame to a 9:16 box from the available height but lays the video
+     * and its buttons out over the full width. When the area is wider than 9:16 (in the app, its
+     * toolbar and Instagram's reply bar take height), the frame cuts off the right side: a black
+     * stripe over the sound, like, comment and share buttons. Adds to `widen` every box from the shared
+     * reel down to its video that is narrower than the player (or was widened before); content.css
+     * makes those at least as wide as the player. Instagram sets the frame's size after the player
+     * appears (and again when the keyboard opens or the phone turns), without adding elements, so the
+     * boxes are also watched for size changes.
+     */
+    function widenPlayerFrame(player, widen) {
+      var full = player.list.getBoundingClientRect().width;
+      var video = player.shared.querySelector('video');
+      if (!full || !video) return;
+      for (var el = video.parentElement; el && el !== player.list; el = el.parentElement) {
+        watchSize(el);
+        var width = el.getBoundingClientRect().width;
+        if (el.hasAttribute(ATTR_WIDENED) || (width > 0 && width < full - 1)) widen.add(el);
+        if (el === player.shared) break;
+      }
     }
 
     function pauseVideosIn(el) {
@@ -355,9 +398,20 @@
         for (var i = 0; i < blocks.length; i++) keep.add(blocks[i]);
       }
 
-      // 3. Messages: the reels a chat's reel player would scroll on to.
-      var extras = directPlayerExtras();
-      for (var k = 0; k < extras.length; k++) keep.add(extras[k]);
+      // 3. Messages: the reels a chat's reel player would scroll on to, and its frame.
+      var widen = new Set();
+      forgetDetached();
+      var players = directPlayers();
+      for (var k = 0; k < players.length; k++) {
+        for (var m = 0; m < players[k].extras.length; m++) keep.add(players[k].extras[m]);
+        widenPlayerFrame(players[k], widen);
+      }
+      each('[' + ATTR_WIDENED + ']', function (el) {
+        if (!widen.has(el)) el.removeAttribute(ATTR_WIDENED);
+      });
+      widen.forEach(function (el) {
+        if (!el.hasAttribute(ATTR_WIDENED)) el.setAttribute(ATTR_WIDENED, '');
+      });
 
       // Apply: unhide anything Instagram reused for something else, then hide the current set.
       each('[' + ATTR_HIDDEN + ']', function (el) {
