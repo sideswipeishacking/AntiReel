@@ -103,16 +103,17 @@ Instagram itself sees your activity as it would in any browser.
 
 ## What has been tested
 
-- **Extension:** 191 unit and configuration tests, plus a live smoke test against real Instagram in Brave 1.99:
+- **Extension:** 191 unit and configuration tests, plus a live smoke test against real Instagram in Brave 1.99 (50 checks, all passing on 2026-12-17):
   - **logged out, throwaway profile:** every redirect rule fires before the page loads; in-page navigation, clicks and Instagram's stale Reels address are handled;
   - **signed in, test account:**
-    - the Reels menu entry, the profile Reels tab and the Explore grid are hidden;
+    - the Reels menu entry, the profile Reels tab and the Explore grid are hidden, with no empty gap left;
     - stories, feed posts and Explore search stay;
     - a reel in the feed plays inline;
-    - clicking it opens only that reel, with no Reels feed behind it.
-- **App blocker** (the same script the phone apps inject): the same unit tests, and the smoke test's iPhone-emulation lane on real Instagram. Instagram's page accepts its stylesheet, and the redirects work at document start.
-- **Android app:** TypeScript, `expo-doctor` and an iOS bundle export pass. The release build has not been tested on the emulator yet; see [docs/development.md](docs/development.md#android-emulator-testing).
-- **iPhone app:** not yet built or installed on an iPhone.
+    - clicking it opens only that reel, with no Reels feed behind it;
+  - **hiding rules on synthetic Instagram-shaped elements:** the chat reel player keeps only the shared reel, and buttons next to a Reels link stay.
+- **App blocker** (the same script the phone apps inject): the same unit tests, and the smoke test's iPhone-emulation lane on real Instagram. Instagram's page accepts its stylesheet, and the redirects work at document start. A reel shared in a chat was checked against Instagram's live player as the iPhone web view: the shared reel keeps its sound, like, comment and share buttons, and nothing scrolls on.
+- **Android app:** the release APK on the Android Studio emulator (Pixel 9 Pro, Android 17), signed out: first-run notice, bottom bar, blocked app links, Back button, error panel and *Try again*. Signed-in use, including uploads, has not been tested on Android yet. See [docs/development.md](docs/development.md#android-emulator-testing).
+- **iPhone app:** built with EAS and installed on an iPhone. There, a reel shared in a chat showed the hidden-buttons bug that this version fixes.
 
 Details and commands: [docs/development.md](docs/development.md#tests).
 

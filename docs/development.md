@@ -256,7 +256,19 @@ Results depend on what Instagram serves at the moment; a feed without a reel nea
 
 ### Android emulator testing
 
-Not run yet for AntiReel. The release APK is to be tested on an Android Studio emulator (Pixel 9 Pro profile, Android 17 / API 37) before release.
+The 1.0.0 release APK (EAS build of commit `08fe981`: 68.4 MB, `minSdkVersion` 24, `targetSdkVersion` 36, only the INTERNET permission besides Android's own receiver permission) was installed with `adb install` on the Android Studio emulator *Pixel 9 Pro*, Android 17 (API 37), Android System WebView 151, on 2026-12-17. Signed out:
+
+| Check | Result |
+|---|---|
+| First launch | First-run notice; Instagram's cookie dialog behind it ("Decline optional cookies" works) |
+| Bottom bar | Home, Messages, Search and Profile, evenly spaced. The first build left an empty slot where Reels was (the item holds an empty badge next to the link); fixed in `slotOf()` and checked again |
+| Instagram's "Open Instagram" button | "Link not opened"; no other app starts |
+| *More → Open Instagram link…* with a `/reels/<id>/` link | Loads; signed out, Instagram covers the reel with a "watch in the app" wall, so the landing page could not be confirmed here (the unit tests and the smoke test cover the redirect) |
+| Back button | Goes back one page; on the first page the app closes |
+| Airplane mode, then Reload | Error panel with the reason, *Try again* and *Instagram home* |
+| *Try again* once back online | The first builds loaded nothing when the failed page was not the start page: react-native-webview skips a source whose URL equals the page the WebView shows, which after a failure is the failed URL. Fixed (a new WebView key for every such load) and checked on the login page |
+
+Not tested on Android: anything signed in (feed, stories, chat reels, uploads), because the emulator was not signed in to Instagram. Those were checked in Brave (extension and the app bundle) and, for chat reels, against Instagram's live player as the iPhone web view.
 
 ---
 

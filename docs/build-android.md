@@ -14,7 +14,7 @@ The Android app is the same Expo project as the iPhone app ([`mobile-app/`](../m
 **Direct download:** <https://github.com/sideswipeishacking/AntiReel/releases/latest/download/AntiReel-android.apk>
 (all versions: [Releases](https://github.com/sideswipeishacking/AntiReel/releases))
 
-The APK is built by EAS Build from this repository and signed with the project's own key. It runs on **Android 7.0 or newer**, is about **{{APK_MB}} MB** (one APK for all phone processors), and each release lists its SHA-256 checksum and signing-certificate fingerprint.
+The APK is built by EAS Build from this repository and signed with the project's own key. It runs on **Android 7.0 or newer**, is about **68 MB** (one APK for all phone processors), and each release lists its SHA-256 checksum and signing-certificate fingerprint.
 
 1. **On your Android phone**, open the direct download link above (or the Releases page) and download **`AntiReel-android.apk`**.
 2. Open the downloaded file, from the browser's download notification or from **Files → Downloads**.
@@ -120,7 +120,7 @@ This generates the native `android/` folder (git-ignored), builds with Gradle an
    `adb` is in `platform-tools` of the Android SDK (on Windows: `%LOCALAPPDATA%\Android\Sdk\platform-tools`).
 3. Open **AntiReel** from the emulator's app drawer.
 
-The app was tested this way on an emulated Pixel 9 Pro with Android 17 (API 37). Details are in [development.md](development.md#android-emulator-testing).
+The release APK was tested this way on an emulated Pixel 9 Pro with Android 17 (API 37), signed out. Signed-in use (feed, stories, chats, uploads) has not been tested on Android yet. Details are in [development.md](development.md#android-emulator-testing).
 
 ---
 
@@ -133,7 +133,7 @@ The app was tested this way on an emulated Pixel 9 Pro with Android 17 (API 37).
 - **Open Instagram link…:** paste a link someone sent you. A Reels link opens as that single reel. A link to another site gets the external-link prompt instead of opening.
 - **Links to other websites** (including Instagram's `l.instagram.com` link redirects) never open automatically. You get a prompt naming the real site, with **Stay here** or **Open in browser** (your default browser, where Reels are not blocked).
 - **Links that would open other apps** (for example the Instagram app's `intent://` and `instagram://` links) are blocked with a short message.
-- **Uploads:** posting or sending a photo or video works through Android's own picker (gallery and files; some phones also offer the camera app there). AntiReel itself has no camera, microphone or storage permission: a photo you take in the picker is taken by the camera app and handed over.
+- **Uploads:** posting or sending a photo or video goes through Android's own picker (gallery and files; some phones also offer the camera app there). AntiReel itself has no camera, microphone or storage permission: a photo you take in the picker is taken by the camera app and handed over. Not tested on Android yet; please open an issue if the picker doesn't open.
 - **Errors:** if a page fails to load (for example offline), a panel says so, with the reason, **Try again** and **Instagram home**. If Android ends the page's process, a panel offers to reload it. A page is never shown as loaded unless it loaded.
 - **No notifications:** a built-in browser gets no push notifications. Open the app to see new messages and activity.
 
