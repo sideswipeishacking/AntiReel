@@ -949,6 +949,16 @@ describe('Expo app configuration', () => {
     assert.match(readText('mobile-app/src/components/LinkPrompt.tsx'), /onRequestClose=\{onCancel\}/);
   });
 
+  test('"Try again" after a failed load always starts a fresh load', () => {
+    // react-native-webview (Android and iOS) ignores a source whose URL equals the page the WebView
+    // shows; after a failed load that is the failed URL, so only a new WebView key loads it again.
+    const screen = readText('mobile-app/src/BrowserScreen.tsx');
+    const navigate = screen.slice(screen.indexOf('const navigateTo'), screen.indexOf('const onShouldStartLoadWithRequest'));
+    const direct = navigate.slice(navigate.indexOf('} else {'));
+    assert.match(direct, /setSession\(\(prev\) => \(\{ uri: target, key: prev\.key \+ 1 \}\)\)/);
+    assert.doesNotMatch(direct, /prev\.uri === target/);
+  });
+
   test('the injected blocker module is generated from the current extension sources', () => {
     assert.ok(appBlocker.isUpToDate(), 'run: node scripts/build-app-blocker.js');
     assert.doesNotThrow(() => new vm.Script(appBlocker.buildScript()));

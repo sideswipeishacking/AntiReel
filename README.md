@@ -103,7 +103,7 @@ Instagram itself sees your activity as it would in any browser.
 
 ## What has been tested
 
-- **Extension:** 190 unit and configuration tests, plus a live smoke test against real Instagram in Brave 1.99:
+- **Extension:** 191 unit and configuration tests, plus a live smoke test against real Instagram in Brave 1.99:
   - **logged out, throwaway profile:** every redirect rule fires before the page loads; in-page navigation, clicks and Instagram's stale Reels address are handled;
   - **signed in, test account:**
     - the Reels menu entry, the profile Reels tab and the Explore grid are hidden;

@@ -131,9 +131,12 @@ export function BrowserScreen() {
         // Navigate from inside the current Instagram page so back/forward history is kept.
         webViewRef.current.injectJavaScript(buildNavigationScript(target));
       } else {
-        // No Instagram page to navigate from (first load failed): load it directly.
+        // No Instagram page to navigate from (the first load failed, or Android replaced the page with
+        // its error page): load the target in a new WebView. A new key is needed every time, because
+        // react-native-webview ignores a source whose URL equals the page the WebView shows, and after
+        // a failed load that is the failed URL itself ("Try again" would load nothing).
         committedUrlRef.current = null;
-        setSession((prev) => ({ uri: target, key: prev.uri === target ? prev.key + 1 : prev.key }));
+        setSession((prev) => ({ uri: target, key: prev.key + 1 }));
       }
     },
     [showBlockedLink],
