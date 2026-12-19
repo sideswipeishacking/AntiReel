@@ -94,7 +94,7 @@ After editing, the top of the file looks like this (with your bundle ID), and th
   "expo": {
     "name": "AntiReel",
     "slug": "antireel",
-    "version": "1.0.0",
+    "version": "1.1.0",
     ...
     "ios": {
       "bundleIdentifier": "com.yourname.antireel",
@@ -182,8 +182,8 @@ Later builds reuse the stored certificate and profile and don't need the Apple l
 
 ## 7. Rebuild and update
 
-- **Updates over the air** (if you ran `npx eas update:configure` before building): a change to the app's JavaScript (the blocker, the toolbar, texts) reaches the installed app without a new build. Inside `mobile-app/`, run `npx eas update --channel preview --message "what changed"`. The app downloads it the next time it starts and uses it from the start after that (close it completely, then open it again). An update reaches only builds with the same `expo.version`.
-- **New version of AntiReel:** run `git pull` in the repository and `npm install` in `mobile-app/`, then run the build command from step 5 again. Needed for changes to `app.json`, native modules or the Expo SDK; raise `expo.version` for those, so over-the-air updates for the old version don't reach the new build. Install it from the new link; it replaces the installed app. Optionally raise `expo.ios.buildNumber` (or `expo.version`) in `app.json` first so you can tell builds apart. `eas.json` uses `appVersionSource: "local"`, so these values come from `app.json`.
+- **Updates over the air** (if you ran `npx eas update:configure` before building): a change to the app's JavaScript (the blocker, the toolbar, texts) reaches the installed app without a new build. Inside `mobile-app/`, run `npx eas update --channel preview --message "what changed"`. The app downloads it the next time it starts and uses it from the start after that (close it completely, then open it again). An update reaches only builds with the same runtime version, which `app.json` sets per platform (`ios.runtimeVersion`); see [Updates](development.md#updates-over-the-air).
+- **New version of AntiReel:** run `git pull` in the repository and `npm install` in `mobile-app/`, then run the build command from step 5 again. Needed for changes to `app.json`, native modules or the Expo SDK; raise `expo.version` and `ios.runtimeVersion` for those, so over-the-air updates for the old build don't reach the new one. Install it from the new link; it replaces the installed app. Optionally raise `expo.ios.buildNumber` (or `expo.version`) in `app.json` first so you can tell builds apart. `eas.json` uses `appVersionSource: "local"`, so these values come from `app.json`.
 - **Another iPhone:** run `npx eas device:create` for it, then build again. EAS asks whether to add the new device to the provisioning profile. Every device change needs a new build.
 - **Expired signing:** Apple distribution certificates and ad hoc profiles expire after about a year, and the installed app stops opening when they do. Build again; EAS offers to create new credentials.
 
@@ -192,7 +192,7 @@ Later builds reuse the stored certificate and profile and don't need the Apple l
 ## Using the app
 
 - **Sign in** with your Instagram username and password. Instagram may send a code by email or ask for a security check, as it does in any new browser. "Continue with Facebook" doesn't work: it needs facebook.com, which the app never opens.
-- **What you see:** stories, your feed (reels in it play right there), posts, profiles, Explore search and messages, as on instagram.com. Tapping a reel (in the feed, on a post, in a profile's grid) opens only that reel, full screen in Instagram's own player, with sound, like, comment, share and its menu; there is no next reel to swipe to. A reel someone sent you in a chat opens the same way, with reply. Once you turn the sound on for one video, the videos after it play with sound too, until you mute one. Back from a reel returns to the top of your feed. There is no Reels tab in the bottom bar, no Reels tab on profiles, and Explore shows its search box without the suggestions grid.
+- **What you see:** stories, your feed, posts, profiles, Explore search and messages, as on instagram.com. The feed opens on **Following** (the accounts you follow, newest first); the arrow at its top leads to For you, which shows no suggested posts from accounts you don't follow. Videos in the feed don't start on their own: each shows a still frame. Tapping a reel (in the feed, on a post, in a profile's grid) opens only that reel, full screen in Instagram's own player, with sound, like, comment, share and its menu; there is no next reel to swipe to. A reel someone sent you in a chat opens the same way, with reply. Once you turn the sound on for one video, or press a volume button, the videos after it play with sound too, until you mute one. Back from a reel returns to the top of your feed. There is no Reels tab in the bottom bar, no Reels tab on profiles, and Explore shows its search box without the suggestions grid.
 - **Toolbar:** Back, Forward, Reload (shows a spinner while a page loads), Home and **More**, which has *Open Instagram link…* and *About Reels blocking*. A thin progress line at the top shows page loading. Swiping from the screen edge also goes back and forward.
 - **Open Instagram link…:** paste a link someone sent you. A Reels link opens as that single reel. A link to another site gets the external-link prompt instead of opening.
 - **Links to other websites** (including Instagram's `l.instagram.com` link redirects) never open automatically. You get a prompt naming the real site, with **Stay here** or **Open in Safari**. Links that would launch other apps, for example `instagram://`, which opens the official Instagram app, are blocked with a short message.

@@ -7,9 +7,10 @@ The Reels feed is the endless swipe from one reel to the next. AntiReel removes 
 | | With AntiReel |
 |---|---|
 | **Stories** | Work as usual |
-| **Reels in your home feed** | Play right there in the feed, as usual |
+| **Home feed** (phone app) | Opens on **Following**: the accounts you follow, newest first. *For you* is one tap away (the arrow at the top), and Instagram's Home button leads back to Following. Suggested posts from accounts you don't follow are hidden, in For you too |
+| **Reels in your home feed** | In the phone app they don't start on their own: each shows a still frame, and a tap opens it full screen. In the browser extension they play right there in the feed, as usual |
 | **Tapping a reel** (in the feed, a message, a profile, a story's "Watch full reel") | Opens **only that reel**. There is no next reel to swipe to. In the phone app it opens **full screen** in Instagram's own player, with sound, like, comment, share and its menu, locked to that one reel (a swipe does nothing); a reel sent in a chat opens the same way, with reply. In the browser extension it opens the reel's post page, with its comments |
-| **Sound** (phone app) | Once you turn the sound on for one video, the videos after it play with sound too (in the feed, a chat and full screen), until you mute one again |
+| **Sound** (phone app) | Once you turn the sound on for one video, the videos after it play with sound too (in a chat and full screen), until you mute one again. On iPhone (app 1.1.0) a press of a volume button turns the sound on too, as in Instagram's own app |
 | **Reels tab** (`instagram.com/reels/`) | Gone from the menu; the address opens your home feed |
 | **A profile's Reels tab** | Hidden; `instagram.com/<name>/reels/` opens the profile |
 | **Explore** | Search works; the grid of suggested posts and reels is hidden |
@@ -104,6 +105,8 @@ Instagram itself sees your activity as it would in any browser.
 - **Instagram changes its pages.** Hiding the Reels menu entry, the profile tab and the Explore grid relies on Instagram's current page structure. A redesign can let one of them show again until the blocker is updated. The Reels feed itself stays blocked regardless: its addresses are redirected no matter how the page looks.
 - **Opening a reel reloads the page.** When you tap a reel, AntiReel loads its own page rather than letting Instagram open the Reels feed, so going back to your feed starts it from the top.
 - **Full screen in the app:** if AntiReel turned a reel's sound on for you, your first tap on the video leaves the sound on (Instagram's page still thinks it is muted); the second tap mutes it. Instagram's phone site has no seek bar, so you can't jump within a reel.
+- **Volume buttons:** iPhone only for now (the Android app gets them with its next build). At full volume, volume up changes nothing, so nothing notices the press: press volume down instead.
+- **Suggested posts** are recognised by Instagram's English labels ("Suggested for you", a "Follow" button). With Instagram in another language they stay in For you; Following never has them.
 
 ## What has been tested
 
@@ -123,6 +126,12 @@ Instagram itself sees your activity as it would in any browser.
   - Back returned to the feed (at its top).
 
   Not tested yet: the iPhone and Android web views themselves (Instagram could behave differently there), and stories with the sound turned on.
+- **The calmer home feed and the volume buttons** (2026-12-19): 216 unit tests and 74 smoke checks in Brave 1.99, all passing. On real Instagram, signed in, as the iPhone web view:
+  - loading the home feed opened Following, with the arrow back to For you; Instagram's Home button opened Following without a reload, and on Following scrolled back to the top;
+  - no feed video played on its own while scrolling: each showed a still under Instagram's play icon. A tap on one opened that reel full screen, playing;
+  - For you hid 8 of 13 posts (every one marked suggested or with a Follow button) and showed every other post; with the hidden posts folded rather than removed, Instagram's feed kept its layout (no blank screens while scrolling).
+
+  The iPhone app 1.1.0 was built with EAS (its volume-button module compiled without warnings). Not tested yet: the volume buttons on a real iPhone, and the new feed in the phones' own web views.
 - **App blocker** (the same script the phone apps inject): the same unit tests, and the smoke test's iPhone-emulation lane on real Instagram. Instagram's page accepts its stylesheet, and the redirects work at document start. A reel shared in a chat was checked against Instagram's live player as the iPhone web view at the app's size (393 × 700 points, also with the keyboard's height taken away): the shared reel fills the width and keeps its sound, like, comment and share buttons, and nothing scrolls on.
 - **Android app:** the release APK on the Android Studio emulator (Pixel 9 Pro, Android 17), signed out: first-run notice, bottom bar, blocked app links, Back button, error panel and *Try again*. Over-the-air updates: a published update was downloaded on the next launch and running from the launch after that. Signed-in use, including uploads, has not been tested on Android yet. See [docs/development.md](docs/development.md#android-emulator-testing).
 - **iPhone app:** built with EAS and installed on an iPhone. There, a reel shared in a chat first lost its buttons and scrolled on to more reels; with that fixed, Instagram's frame still cut off the right side (a black stripe over the buttons, as Instagram's own page does at that size). The next build widened it, but only once Instagram had loaded the following reels, a few seconds in. This version widens it before it is first drawn (checked frame by frame on the live player: no frame with the stripe).
