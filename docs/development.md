@@ -208,7 +208,7 @@ Its output lists one update per platform with its runtime (iOS 1.1.0, Android 1.
 
 - **JavaScript only** goes over the air: `content.js`, `content.css`, `page-hook.js` (after `node scripts/build-app-blocker.js`) and everything under `src/`. JavaScript that uses a native module must work without it, as `AntiReelVolume` does, because the Android 1.0.0 build doesn't have it.
 - **Native changes** (a native module, `app.json` settings that end up in the native project, the Expo SDK) need new builds. Give the platform a new `runtimeVersion` (and `expo.version`) when its new build can't run updates made for the old one; until everyone has installed the new build, publish each update for both runtimes (publish, change the platform's `runtimeVersion`, publish again).
-- **The Android 1.1.0 build** (with the volume buttons, waiting for the January build allowance): its JavaScript still runs on 1.0.0, so it can keep `android.runtimeVersion: "1.0.0"`, and the GitHub release's 1.0.0 APK keeps getting updates. Raise `android.versionCode` to 2 so it installs over 1.0.0.
+- **The Android 1.1.0 build** (with the volume buttons, waiting for the January build allowance): its JavaScript still runs on 1.0.0, so it can keep `android.runtimeVersion: "1.0.0"`, and the GitHub release's 1.0.0 APK keeps getting updates. Raise `android.versionCode` to 2 so it installs over 1.0.0. The module's Kotlin was compiled locally on 2026-12-19 (`expo prebuild -p android` in a copy, then `gradlew :antireel-volume:compileReleaseKotlin`, with Android Studio's JDK): no errors, no warnings of its own.
 - Builds made before 2026-12-17's `expo-updates` addition, and the iOS 1.0.0 build (runtime 1.0.0 on iOS is no longer published to), get no further updates.
 
 ---
