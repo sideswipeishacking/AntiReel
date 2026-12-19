@@ -8,7 +8,8 @@ The Reels feed is the endless swipe from one reel to the next. AntiReel removes 
 |---|---|
 | **Stories** | Work as usual |
 | **Reels in your home feed** | Play right there in the feed, as usual |
-| **Tapping a reel** (in the feed, a message, a profile, a story's "Watch full reel") | Opens **only that reel**, with its comments. There is no next reel to swipe to. In the phone app, a reel sent in a chat opens in Instagram's own player, with sound, like, comment, share and reply, and nothing after it |
+| **Tapping a reel** (in the feed, a message, a profile, a story's "Watch full reel") | Opens **only that reel**. There is no next reel to swipe to. In the phone app it opens **full screen** in Instagram's own player, with sound, like, comment, share and its menu, locked to that one reel (a swipe does nothing); a reel sent in a chat opens the same way, with reply. In the browser extension it opens the reel's post page, with its comments |
+| **Sound** (phone app) | Once you turn the sound on for one video, the videos after it play with sound too (in the feed, a chat and full screen), until you mute one again |
 | **Reels tab** (`instagram.com/reels/`) | Gone from the menu; the address opens your home feed |
 | **A profile's Reels tab** | Hidden; `instagram.com/<name>/reels/` opens the profile |
 | **Explore** | Search works; the grid of suggested posts and reels is hidden |
@@ -101,7 +102,8 @@ Instagram itself sees your activity as it would in any browser.
 - **Only where it is installed.** The extension works only in the browser profile where you loaded it. The apps filter only their own built-in browser (see the note at the top).
 - **Instagram's own limits in a built-in browser.** No push notifications (a web view gets none). "Continue with Facebook" sign-in doesn't work, because the app never opens facebook.com; sign in with your Instagram username and password. Instagram may ask for a security check (a code by email, a captcha) on a new sign-in, as it does in any new browser.
 - **Instagram changes its pages.** Hiding the Reels menu entry, the profile tab and the Explore grid relies on Instagram's current page structure. A redesign can let one of them show again until the blocker is updated. The Reels feed itself stays blocked regardless: its addresses are redirected no matter how the page looks.
-- **Opening a reel reloads the page.** When you tap a reel, AntiReel loads its own page rather than letting Instagram open the Reels feed, so going back to your feed may start it from the top.
+- **Opening a reel reloads the page.** When you tap a reel, AntiReel loads its own page rather than letting Instagram open the Reels feed, so going back to your feed starts it from the top.
+- **Full screen in the app:** if AntiReel turned a reel's sound on for you, your first tap on the video leaves the sound on (Instagram's page still thinks it is muted); the second tap mutes it. Instagram's phone site has no seek bar, so you can't jump within a reel.
 
 ## What has been tested
 
@@ -113,6 +115,14 @@ Instagram itself sees your activity as it would in any browser.
     - a reel in the feed plays inline;
     - clicking it opens only that reel, with no Reels feed behind it;
   - **hiding rules on synthetic Instagram-shaped elements:** the chat reel player keeps only the shared reel, at full width from the first painted frame, and buttons next to a Reels link stay.
+- **Full screen and sound in the app** (2026-12-19): 212 unit tests now (both behaviours), and the live smoke test's 68 checks in Brave 1.99, all passing, the extension's signed-in lane among them. The app's script was also run on real Instagram, signed in, as the iPhone web view at the app's size:
+  - turning one feed reel's sound on gave every later reel sound as it started, with Instagram's own speaker icon matching;
+  - a tap on a reel in the feed, on a post page and in a profile's grid opened that reel full screen, with sound;
+  - there, one of the six reels Instagram loads was shown, the "For you" menu was hidden, and a swipe, a scroll and the arrow key all left the reel in place; the comments opened and scrolled;
+  - a reel sent in a chat still opened locked, with its speaker icon matching the sound;
+  - Back returned to the feed (at its top).
+
+  Not tested yet: the iPhone and Android web views themselves (Instagram could behave differently there), and stories with the sound turned on.
 - **App blocker** (the same script the phone apps inject): the same unit tests, and the smoke test's iPhone-emulation lane on real Instagram. Instagram's page accepts its stylesheet, and the redirects work at document start. A reel shared in a chat was checked against Instagram's live player as the iPhone web view at the app's size (393 × 700 points, also with the keyboard's height taken away): the shared reel fills the width and keeps its sound, like, comment and share buttons, and nothing scrolls on.
 - **Android app:** the release APK on the Android Studio emulator (Pixel 9 Pro, Android 17), signed out: first-run notice, bottom bar, blocked app links, Back button, error panel and *Try again*. Over-the-air updates: a published update was downloaded on the next launch and running from the launch after that. Signed-in use, including uploads, has not been tested on Android yet. See [docs/development.md](docs/development.md#android-emulator-testing).
 - **iPhone app:** built with EAS and installed on an iPhone. There, a reel shared in a chat first lost its buttons and scrolled on to more reels; with that fixed, Instagram's frame still cut off the right side (a black stripe over the buttons, as Instagram's own page does at that size). The next build widened it, but only once Instagram had loaded the following reels, a few seconds in. This version widens it before it is first drawn (checked frame by frame on the live player: no frame with the stripe).
