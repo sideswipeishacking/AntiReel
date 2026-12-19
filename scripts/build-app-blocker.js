@@ -29,8 +29,12 @@ function toStringLiteral(text) {
     .split(String.fromCharCode(0x2029)).join('\\u2029');
 }
 
-/** The exact script the WebView runs at document start in every main-frame document. */
-function buildScript() {
+/**
+ * The exact script the WebView runs at document start in every main-frame document.
+ * ANTIREEL_APP switches on what only the app does (reels full screen, locked to one; the sound stays
+ * on). test.js also builds it with { app: false }, to run the extension's behaviour in one world.
+ */
+function buildScript({ app = true } = {}) {
   return [
     '/* AntiReel blocker for the iPhone/Android app WebView.',
     ' * Built by scripts/build-app-blocker.js from chrome-extension/page-hook.js, content.js and content.css. */',
@@ -40,6 +44,7 @@ function buildScript() {
     '  var host = String(location.hostname).toLowerCase();',
     "  if (host !== 'instagram.com' && host !== 'www.instagram.com' && host !== 'm.instagram.com') return;",
     '  var ANTIREEL_INJECT_CSS = ' + toStringLiteral(readSource('content.css')) + ';',
+    ...(app ? ['  var ANTIREEL_APP = true;'] : []),
     readSource('page-hook.js'),
     readSource('content.js'),
     '})();',

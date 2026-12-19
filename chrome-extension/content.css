@@ -23,6 +23,12 @@
   max-width: none !important;
 }
 
+/* The app's full-screen player of one reel: the reel stays in place, should Instagram try to slide it
+   away to show the next one (content.js also keeps the swipe from reaching Instagram's page). */
+[data-antireel-held] {
+  transform: none !important;
+}
+
 /* The Reels feed link itself (side menu, bottom bar), before content.js has found its menu item. */
 a[href="/reels/"]:not(article a),
 a[href="https://www.instagram.com/reels/"]:not(article a) {

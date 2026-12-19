@@ -22,6 +22,11 @@
  *   - stories, the home feed (its reels play inline), posts, /<user>/reel/<id>/ pages and messages are
  *     untouched.
  *
+ * In the app (the bundle sets ANTIREEL_APP), a reel opens full screen instead, like a reel sent in a
+ * chat: /reels/<id>/ is Instagram's phone player, locked to that one reel (the reels after it hidden
+ * and paused, nothing to scroll on to), and /reel/<id>/, /<user>/reel/<id>/ and a tap on a reel's video
+ * in a post lead there. Once you turn a video's sound on, the videos after it play with sound too.
+ *
  * Constraints: no network access, no eval, no innerHTML, and nothing outside instagram.com /
  * www.instagram.com / m.instagram.com is ever touched.
  */
@@ -37,6 +42,7 @@
   var REELS_DEEP_PATH = /^\/reels\/(?:audio(?:\/.*)?|[^/]+\/.+)$/;
   var REELS_VIEWER_PATH = /^\/reels\/([A-Za-z0-9_-]+)\/?$/;
   var BARE_REEL_PATH = /^\/reel\/([A-Za-z0-9_-]+)\/?$/;
+  var USER_REEL_PATH = /^\/([A-Za-z0-9._]+)\/reel\/([A-Za-z0-9_-]+)\/?$/;
   var PROFILE_REELS_PATH = /^\/([A-Za-z0-9._]+)\/reels\/?$/;
   /** First path segments that are Instagram pages, not usernames (kept in sync with rules.json rule 5). */
   var RESERVED_SEGMENTS = ['accounts', 'direct', 'explore', 'p', 'stories', 'tv'];
@@ -62,8 +68,14 @@
    *   /<user>/reels/                     -> { kind: 'profile-tab', target: https://<host>/<user>/ }
    * The host is kept, http is upgraded to https, and the query string and fragment are dropped.
    * Posts (/p/<id>/, /<user>/p/<id>/) and /<user>/reel/<id>/ are not Reels routes: they show one reel.
+   *
+   * With options.app (the phone app), a reel opens in Instagram's full-screen player instead, which
+   * the app's blocker locks to that one reel:
+   *   /reels/<id>/                       -> { kind: 'single', target: https://<host>/reels/<id>/ } (stays)
+   *   /reel/<id>/, /<user>/reel/<id>/    -> { kind: 'viewer', target: https://<host>/reels/<id>/ }
    */
-  function classifyReelUrl(input, base) {
+  function classifyReelUrl(input, base, options) {
+    var app = !!(options && options.app);
     var url = parseUrl(input, base);
     if (!url || (url.protocol !== 'https:' && url.protocol !== 'http:')) return null;
     if (!isReelHost(url.hostname)) return null;
@@ -72,9 +84,17 @@
     if (REELS_ROOT_PATH.test(path) || REELS_DEEP_PATH.test(path)) {
       return { kind: 'feed', target: origin + '/' };
     }
-    var match = REELS_VIEWER_PATH.exec(path) || BARE_REEL_PATH.exec(path);
+    var match = REELS_VIEWER_PATH.exec(path);
+    if (match && app) {
+      return { kind: 'single', reelId: match[1], target: origin + '/reels/' + match[1] + '/' };
+    }
+    match = match || BARE_REEL_PATH.exec(path);
+    if (!match && app) {
+      var byAuthor = USER_REEL_PATH.exec(path);
+      if (byAuthor && RESERVED_SEGMENTS.indexOf(byAuthor[1]) === -1) match = [byAuthor[0], byAuthor[2]];
+    }
     if (match) {
-      return { kind: 'viewer', reelId: match[1], target: origin + '/p/' + match[1] + '/' };
+      return { kind: 'viewer', reelId: match[1], target: origin + (app ? '/reels/' : '/p/') + match[1] + '/' };
     }
     match = PROFILE_REELS_PATH.exec(path);
     if (match && RESERVED_SEGMENTS.indexOf(match[1]) === -1) {
@@ -83,10 +103,13 @@
     return null;
   }
 
-  /** Returns the URL a Reels route should be sent to, or null if the URL is not a Reels route. */
-  function getReelRedirect(input, base) {
-    var result = classifyReelUrl(input, base);
-    return result ? result.target : null;
+  /**
+   * Returns the URL a Reels route should be sent to, or null if the URL is not a Reels route (or, in
+   * the app, is the full-screen player of one reel, which may load).
+   */
+  function getReelRedirect(input, base, options) {
+    var result = classifyReelUrl(input, base, options);
+    return result && result.kind !== 'single' ? result.target : null;
   }
 
   var api = {
@@ -118,11 +141,19 @@
     var ATTR_ROUTE = 'data-antireel-route';
     var ATTR_PAUSED = 'data-antireel-paused';
     var ATTR_WIDENED = 'data-antireel-widened';
+    var ATTR_HELD = 'data-antireel-held';
     var SCAN_THROTTLE_MS = 250;
     var REDIRECT_GUARD_MS = 3000;
     // Set only by the app bundle; the Chrome extension ships content.css through the manifest.
-    /* global ANTIREEL_INJECT_CSS */
+    /* global ANTIREEL_INJECT_CSS, ANTIREEL_APP */
     var injectedCss = typeof ANTIREEL_INJECT_CSS === 'string' ? ANTIREEL_INJECT_CSS : '';
+    // The phone app: reels open full screen (locked to one reel) and the sound stays on.
+    var app = typeof ANTIREEL_APP === 'boolean' && ANTIREEL_APP;
+    var urlOptions = { app: app };
+
+    function classify(href) {
+      return classifyReelUrl(href, loc.href, urlOptions);
+    }
 
     // Instagram's class names are generated and change with every release, so nothing below names a
     // class: only landmarks, roles, link targets and form fields.
@@ -138,26 +169,45 @@
     // ----- Redirects --------------------------------------------------------------------------
 
     var redirectGuardUntil = 0;
+    // Where go() is sending the page: the Navigation API reports that load too, and in the app it can
+    // be the full-screen player, a Reels address the handler below would otherwise cancel.
+    var leavingTo = '';
 
     function go(target, replace) {
       var now = Date.now();
       if (now < redirectGuardUntil) return;
       redirectGuardUntil = now + REDIRECT_GUARD_MS;
+      leavingTo = target;
       try {
         if (replace) loc.replace(target);
         else loc.assign(target);
       } catch (e) {
         redirectGuardUntil = 0;
+        leavingTo = '';
       }
+    }
+
+    /** True when href is the full-screen player of the reel this page already shows (app). */
+    function isThisReel(result) {
+      if (!result || result.kind !== 'single') return false;
+      var here = classify(loc.href);
+      return !!here && here.kind === 'single' && here.reelId === result.reelId;
     }
 
     /**
      * mode 'current': the Reels URL is already the document/history entry -> replace it.
      * mode 'pending': a navigation to it has not committed yet -> navigate with a new entry.
+     * In the app, the full-screen player of one reel stays where it is, and a navigation into it from
+     * another page becomes a fresh load of it (so it starts at that reel).
      */
     function redirectIfReels(href, mode) {
-      var result = classifyReelUrl(href, loc.href);
+      var result = classify(href);
       if (!result) return false;
+      if (result.kind === 'single') {
+        if (mode === 'current' || isThisReel(result)) return false;
+        go(result.target, false);
+        return true;
+      }
       go(result.target, mode === 'current');
       return true;
     }
@@ -267,6 +317,16 @@
       return /^\/direct\//.test(loc.pathname);
     }
 
+    /** True on the full-screen player of one reel, /reels/<id>/ (app only; elsewhere it redirects). */
+    function onSingleReel() {
+      return app && REELS_VIEWER_PATH.test(loc.pathname);
+    }
+
+    /** Pages with a full-screen reel player that must stay on its first reel. */
+    function onLockedPlayerPage() {
+      return onDirect() || onSingleReel();
+    }
+
     // Rescans at once when a watched chat-player box changes size. The browser reports that after
     // layout and before painting, so a change made in the scan is on screen in the same frame. No
     // polling: only boxes of a chat's reel player are watched.
@@ -303,10 +363,15 @@
      * shared reel and every later item, so hiding those leaves the shared reel (with its sound, like,
      * comment and share buttons) and nothing to scroll on to. A list counts as a player only when its
      * first item is a reel, so a chat's own video messages are never touched.
+     *
+     * In the app, /reels/<id>/ is the same kind of player (Instagram's Reels feed starting at that
+     * reel, its address unchanged while you scroll) and is locked the same way. Its list counts from
+     * the first reel on, so the controls around it can be hidden before the next reels arrive.
      */
-    function directPlayers() {
+    function reelPlayers() {
       var players = [];
-      if (!onDirect()) return players;
+      if (!onLockedPlayerPage()) return players;
+      var minimum = onSingleReel() ? 1 : 2;
       var lists = [];
       each('video', function (video) {
         // The item is the highest ancestor holding this one video; its parent holds the other items.
@@ -325,11 +390,30 @@
         for (var child = lists[i].firstElementChild; child; child = child.nextElementSibling) {
           if (child.querySelector('video')) items.push(child);
         }
-        if (items.length < 2) continue;
+        if (items.length < minimum) continue;
         if (items[0].querySelectorAll('video').length !== 1 || !items[0].querySelector(REEL_ITEM_MARK)) continue;
         players.push({ list: lists[i], shared: items[0], extras: items.slice(1) });
       }
       return players;
+    }
+
+    /**
+     * The full-screen player's own menus outside the reel (app, /reels/<id>/): the "For you" menu at
+     * the top switches the player to another feed of reels, so its button is hidden. The reel's own
+     * buttons (its "More" menu among them) and the comments sheet, which opens outside the page's
+     * main area, are not touched.
+     */
+    function playerMenus(players) {
+      var found = [];
+      var main = doc.querySelector(MAIN);
+      if (!main || !players.length) return found;
+      each('[aria-haspopup]', function (button) {
+        for (var i = 0; i < players.length; i++) {
+          if (players[i].list.contains(button)) return;
+        }
+        found.push(button);
+      }, main);
+      return found;
     }
 
     function scrolls(el) {
@@ -446,10 +530,14 @@
         for (var i = 0; i < blocks.length; i++) keep.add(blocks[i]);
       }
 
-      // 3. Messages: the reels a chat's reel player would scroll on to.
-      var players = directPlayers();
+      // 3. Messages, and the app's full-screen player: the reels it would scroll on to.
+      var players = reelPlayers();
       for (var k = 0; k < players.length; k++) {
         for (var m = 0; m < players[k].extras.length; m++) keep.add(players[k].extras[m]);
+      }
+      if (onSingleReel()) {
+        var menus = playerMenus(players);
+        for (var n = 0; n < menus.length; n++) keep.add(menus[n]);
       }
 
       // Apply: unhide anything Instagram reused for something else, then hide the current set.
@@ -471,6 +559,244 @@
       widen.forEach(function (el) {
         if (!el.hasAttribute(ATTR_WIDENED)) el.setAttribute(ATTR_WIDENED, '');
       });
+
+      // 5. The app's full-screen player: its reel stays in place (content.css), should a swipe ever
+      // get past the guard in wireAppExtras().
+      var held = new Set();
+      if (onSingleReel()) {
+        for (var h = 0; h < players.length; h++) held.add(players[h].shared);
+      }
+      each('[' + ATTR_HELD + ']', function (el) {
+        if (!held.has(el)) el.removeAttribute(ATTR_HELD);
+      });
+      held.forEach(function (el) {
+        if (!el.hasAttribute(ATTR_HELD)) el.setAttribute(ATTR_HELD, '');
+      });
+    }
+
+    // ----- App: a tapped reel opens full screen ---------------------------------------------------
+
+    // A second tap this soon after the first is Instagram's double tap (it likes the post).
+    var DOUBLE_TAP_MS = 350;
+    var pendingOpen = 0;
+
+    /** The ID of the reel a post shows (its own link, or the post page's address), or null. */
+    function reelIdOfPost(post) {
+      var byLink = null;
+      var asPost = null;
+      each('a[href]', function (anchor) {
+        var url = parseUrl(anchor.getAttribute('href'), loc.href);
+        if (!url || !isReelHost(url.hostname)) return;
+        var reel = BARE_REEL_PATH.exec(url.pathname) || USER_REEL_PATH.exec(url.pathname);
+        if (reel && !byLink) byLink = reel[reel.length - 1];
+        var postPath = /^\/(?:[A-Za-z0-9._]+\/)?p\/([A-Za-z0-9_-]+)\/?$/.exec(url.pathname);
+        if (postPath && !asPost) asPost = postPath[1];
+      }, post);
+      if (byLink || asPost) return byLink || asPost;
+      // A post page (/p/<id>/, /<user>/p/<id>/) shows one post: its ID is in the address.
+      var here = /^\/(?:[A-Za-z0-9._]+\/)?p\/([A-Za-z0-9_-]+)\/?$/.exec(loc.pathname);
+      return here && doc.querySelectorAll('article').length === 1 ? here[1] : null;
+    }
+
+    /**
+     * A tap on a reel's video in a post (the home feed, a post page) opens that reel full screen,
+     * as Instagram's own app does, after the double-tap window (a double tap stays Instagram's like).
+     * Taps on the post's buttons and links (sound, tags, like, the author) are left alone. Returns
+     * true when the tap was taken.
+     */
+    function openTappedReel(event) {
+      var target = event.target;
+      if (!target || typeof target.closest !== 'function') return false;
+      if (target.closest('a[href], button, [role="button"], input, textarea, [role="dialog"]')) return false;
+      var post = target.closest('article');
+      if (!post || !post.querySelector(REEL_ITEM_MARK)) return false;
+      var videos = post.querySelectorAll('video');
+      if (videos.length !== 1) return false;
+      var box = videos[0].getBoundingClientRect();
+      if (!(event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom)) {
+        return false;
+      }
+      var id = reelIdOfPost(post);
+      if (!id) return false;
+      if (pendingOpen) {
+        win.clearTimeout(pendingOpen);
+        pendingOpen = 0;
+        return true;
+      }
+      pendingOpen = win.setTimeout(function () {
+        pendingOpen = 0;
+        go('https://' + loc.hostname.toLowerCase() + '/reels/' + id + '/', false);
+      }, DOUBLE_TAP_MS);
+      return true;
+    }
+
+    // ----- App: the sound stays on ----------------------------------------------------------------
+    // Instagram's phone site starts every video muted, even right after you turned the sound on for
+    // the one before. In the app, once you turn a video's sound on, every video that starts after it
+    // plays with sound too, until you mute one again. The choice lasts while the app is open
+    // (sessionStorage), so it carries over into the full-screen player and back.
+
+    var SOUND_KEY = 'antireel:sound';
+    // A sound change of a video on screen this soon after one of your taps is your choice (the sound
+    // button, a tap on the full-screen player, a story's mute button); others are Instagram's.
+    var USER_TAP_MS = 1000;
+    var soundOn = false;
+    var lastTap = { at: 0 };
+    var unmuting = { video: null, at: 0, until: 0 };
+    var retries = typeof win.WeakMap === 'function' ? new win.WeakMap() : null;
+
+    function readSoundSetting() {
+      try {
+        return win.sessionStorage.getItem(SOUND_KEY) === 'on';
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function setSound(on) {
+      soundOn = on;
+      try {
+        if (on) win.sessionStorage.setItem(SOUND_KEY, 'on');
+        else win.sessionStorage.removeItem(SOUND_KEY);
+      } catch (e) {
+        // Then it lasts for this page only.
+      }
+    }
+
+    /** The highest box holding this one video: a post, or a player's item. */
+    function videoItem(video) {
+      var item = video;
+      while (item.parentElement && item.parentElement !== doc.body && item.parentElement !== doc.documentElement &&
+        item.parentElement.querySelectorAll('video').length === 1) {
+        item = item.parentElement;
+      }
+      return item;
+    }
+
+    function onScreen(video) {
+      var r = video.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < win.innerHeight;
+    }
+
+    /**
+     * A video's own sound button: the feed's "Toggle audio" in the post, or the chat player's small
+     * speaker button laid over the video (outside the video's own box). Null if there is none.
+     */
+    function soundButton(video) {
+      var button = videoItem(video).querySelector('[aria-label="Toggle audio"]');
+      if (button) return button;
+      var box = video.getBoundingClientRect();
+      var found = null;
+      each('svg[aria-label="Audio is muted"], svg[aria-label="Audio is playing"]', function (icon) {
+        if (found || icon.closest('[' + ATTR_HIDDEN + ']')) return;
+        var candidate = icon.closest('button, [role="button"]');
+        if (!candidate || candidate.querySelector('video')) return;
+        var r = candidate.getBoundingClientRect();
+        if (r.width > 120 || r.height > 120) return;
+        if (r.left >= box.left && r.right <= box.right && r.top >= box.top && r.bottom <= box.bottom) found = candidate;
+      });
+      return found;
+    }
+
+    /**
+     * Turns a playing video's sound on: with its own sound button where there is one (so Instagram's
+     * speaker icon stays right), otherwise directly (the full-screen player has no button; a tap on
+     * its video toggles the sound, and a script tap could make a double tap = like).
+     */
+    function unmute(video) {
+      if (!video.muted || video.closest('[' + ATTR_HIDDEN + ']')) return;
+      var button = soundButton(video);
+      var icon = button && button.querySelector('svg[aria-label]');
+      // Instagram already thinks the sound is on: a press would turn it off in its state.
+      if (icon && icon.getAttribute('aria-label') === 'Audio is playing') button = null;
+      markUnmuting(video);
+      if (button) {
+        button.click();
+        win.setTimeout(function () {
+          if (soundOn && video.muted && !video.paused) {
+            markUnmuting(video);
+            video.muted = false;
+          }
+        }, 250);
+        return;
+      }
+      video.muted = false;
+    }
+
+    function markUnmuting(video) {
+      var now = Date.now();
+      unmuting = { video: video, at: now, until: now + 600 };
+    }
+
+    function wireAppExtras() {
+      soundOn = readSoundSetting();
+
+      // Your taps: a pointerup (a scroll ends in pointercancel instead) or a click. Script clicks,
+      // such as unmute()'s on a sound button, are not trusted and don't count.
+      function rememberTap(event) {
+        if (event.isTrusted) lastTap = { at: Date.now() };
+      }
+      win.addEventListener('pointerup', rememberTap, true);
+      win.addEventListener('click', rememberTap, true);
+
+      doc.addEventListener('volumechange', function (event) {
+        var video = event.target;
+        if (!video || video.tagName !== 'VIDEO' || video.closest('[' + ATTR_HIDDEN + ']')) return;
+        var now = Date.now();
+        var mine = video === unmuting.video && now < unmuting.until;
+        var tapped = now - lastTap.at < USER_TAP_MS;
+        if (tapped && (!mine || lastTap.at > unmuting.at) && onScreen(video)) {
+          setSound(!video.muted);
+          return;
+        }
+        if (mine || tapped) return;
+        // Instagram muting a playing video on its own while the sound is meant to be on: once more,
+        // at most three times per video, so the two never fight.
+        if (soundOn && video.muted && !video.paused && onScreen(video)) {
+          var count = retries ? retries.get(video) || 0 : 3;
+          if (count < 3) {
+            retries.set(video, count + 1);
+            unmute(video);
+          }
+        }
+      }, true);
+
+      doc.addEventListener('playing', function (event) {
+        var video = event.target;
+        if (soundOn && video && video.tagName === 'VIDEO' && video.muted) unmute(video);
+      }, true);
+
+      // The app's volume buttons (iPhone/Android): the app dispatches this event in the page.
+      win.addEventListener('antireel:soundon', function () {
+        setSound(true);
+        each('video', function (video) {
+          if (!video.paused && onScreen(video)) unmute(video);
+        });
+      }, true);
+
+      // The full-screen player moves on to the next reel with its own swipe: pointer moves that slide
+      // the reel away with a transform, not a scroll (recorded 2026-12-19). On the locked player no
+      // finger move reaches Instagram's page, so a swipe leaves the reel where it is; taps (sound,
+      // like, comment, share) still do, and so does everything in a sheet such as the comments.
+      win.addEventListener('pointermove', function (event) {
+        if (!onSingleReel()) return;
+        var target = event.target;
+        if (target && typeof target.closest === 'function' &&
+          target.closest('[role="dialog"], input, textarea, [contenteditable="true"]')) return;
+        event.stopImmediatePropagation();
+        if (event.cancelable) event.preventDefault();
+      }, { capture: true, passive: false });
+
+      // Safety net for the full-screen player: should Instagram's page change so that the reels
+      // after the first are not found and hidden, scrolling the player snaps back to its first reel.
+      // Only boxes holding a video count; the comments sheet scrolls as usual.
+      doc.addEventListener('scroll', function (event) {
+        if (!onSingleReel()) return;
+        var box = event.target;
+        if (!box || box.nodeType !== 1 || box.scrollTop === 0 || !box.querySelector('video')) return;
+        if (box.closest('[role="dialog"]')) return;
+        box.scrollTop = 0;
+      }, true);
     }
 
     // ----- Styles (app bundle only) --------------------------------------------------------------
@@ -546,10 +872,11 @@
     var observer = new MutationObserver(function (records) {
       // Runs before the next paint, so the stylesheet lands as soon as <html>/<head> exist.
       if (needsStyle()) tryEnsureStyle();
-      // On Messages pages, a video or a reel's sound link being added may be a chat's reel player:
-      // scan now, before it is painted, so its frame is never drawn cut off. Elsewhere, and for
-      // everything else, the throttled scan is enough.
-      var direct = onDirect();
+      // On Messages pages (and the app's full-screen player), a video or a reel's sound link being
+      // added may be a reel player or its next reel: scan now, before it is painted, so its frame is
+      // never drawn cut off and the next reel never shows. Elsewhere, and for everything else, the
+      // throttled scan is enough.
+      var direct = onLockedPlayerPage();
       var changed = false;
       for (var i = 0; i < records.length; i++) {
         var record = records[i];
@@ -585,10 +912,15 @@
     // unmounting player writes its first reel's address over the page you went to, e.g. Messages).
     // Redirecting then would throw you out of that page, so the call is only skipped. Only when the
     // page itself is still on a Reels route is it a real Reels page, which is then replaced.
+    // In the app's full-screen player, Instagram rewrites the reel's own address (same reel): that is
+    // let through; a replaceState to another reel there is skipped, so the player stays on its reel.
     win.addEventListener('antireel:beforereplacestate', function (event) {
-      if (typeof event.detail !== 'string' || !classifyReelUrl(event.detail, loc.href)) return;
+      if (typeof event.detail !== 'string') return;
+      var result = classify(event.detail);
+      if (!result || isThisReel(result)) return;
       event.preventDefault();
-      if (classifyReelUrl(loc.href)) redirectIfReels(event.detail, 'current');
+      var here = classify(loc.href);
+      if (here && here.kind !== 'single') redirectIfReels(event.detail, 'current');
     }, true);
 
     win.addEventListener('antireel:locationchange', onRouteChange, true);
@@ -603,9 +935,12 @@
         try {
           var url = event.destination && event.destination.url;
           if (!url || !event.cancelable || event.navigationType === 'traverse') return;
-          if (!classifyReelUrl(url, loc.href)) return;
-          if (event.navigationType === 'replace' && !classifyReelUrl(loc.href)) {
-            event.preventDefault(); // stale Reels address, see above
+          if (url === leavingTo) return; // the load go() started
+          var result = classify(url);
+          if (!result || isThisReel(result)) return;
+          var here = classify(loc.href);
+          if (event.navigationType === 'replace' && (!here || here.kind === 'single')) {
+            event.preventDefault(); // stale Reels address, or the locked player moving on; see above
             return;
           }
           event.preventDefault();
@@ -616,14 +951,19 @@
       });
     }
 
+    if (app) wireAppExtras();
+
     // Plain clicks and taps on Reels links (a reel in the feed, Explore, a message, the Reels menu
     // entry): open the single reel or the home feed instead of the Reels feed.
     win.addEventListener('click', function (event) {
       if (event.defaultPrevented || event.button !== 0) return;
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       var anchor = findAnchor(event);
-      if (!anchor) return;
-      var result = classifyReelUrl(anchor.getAttribute('href'), loc.href);
+      if (!anchor) {
+        if (app) openTappedReel(event);
+        return;
+      }
+      var result = classify(anchor.getAttribute('href'));
       if (!result) return;
       event.preventDefault();
       event.stopImmediatePropagation();

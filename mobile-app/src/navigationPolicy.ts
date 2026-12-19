@@ -50,14 +50,16 @@ export function isInstagramUrl(url: string | null | undefined): boolean {
 }
 
 /**
- * Where a Reels URL should go instead, or null if it is not a Reels route.
- * TypeScript twin of classifyReelUrl() in chrome-extension/content.js; test.js runs both
- * (and rules.json) against the same cases.
+ * Where a Reels URL should go instead, or null if it may load as it is.
+ * TypeScript twin of classifyReelUrl(url, base, { app: true }) in chrome-extension/content.js; test.js
+ * runs both against the same cases (and the extension's rules.json against the extension's column).
  *   /reels, /reels/, /reels/audio/..., /reels/<x>/<more>  -> https://<host>/
- *   /reels/<id>/, /reel/<id>/                             -> https://<host>/p/<id>/
+ *   /reels/<id>/                                          -> null: Instagram's full-screen player,
+ *                                                            which the injected blocker locks to that reel
+ *   /reel/<id>/, /<user>/reel/<id>/                       -> https://<host>/reels/<id>/
  *   /<user>/reels/                                        -> https://<host>/<user>/
- * /p/<id>/ shows one reel with its comments. /reel/<id>/ is sent there too, because Instagram's
- * desktop site answers it with a redirect into the Reels feed.
+ * The extension sends /reels/<id>/ and /reel/<id>/ to the post page /p/<id>/ instead (on the desktop
+ * site the player is the Reels feed itself).
  */
 export function getReelRedirect(url: string): string | null {
   const parsed = parse(url);
@@ -68,8 +70,11 @@ export function getReelRedirect(url: string): string | null {
   const path = parsed.pathname;
 
   if (/^\/reels\/?$/.test(path) || /^\/reels\/(?:audio(?:\/.*)?|[^/]+\/.+)$/.test(path)) return `${origin}/`;
-  const viewer = /^\/reels\/([A-Za-z0-9_-]+)\/?$/.exec(path) ?? /^\/reel\/([A-Za-z0-9_-]+)\/?$/.exec(path);
-  if (viewer) return `${origin}/p/${viewer[1]}/`;
+  if (/^\/reels\/([A-Za-z0-9_-]+)\/?$/.test(path)) return null;
+  const bare = /^\/reel\/([A-Za-z0-9_-]+)\/?$/.exec(path);
+  if (bare) return `${origin}/reels/${bare[1]}/`;
+  const byAuthor = /^\/([A-Za-z0-9._]+)\/reel\/([A-Za-z0-9_-]+)\/?$/.exec(path);
+  if (byAuthor && !RESERVED_SEGMENTS.includes(byAuthor[1])) return `${origin}/reels/${byAuthor[2]}/`;
   const profile = /^\/([A-Za-z0-9._]+)\/reels\/?$/.exec(path);
   if (profile && !RESERVED_SEGMENTS.includes(profile[1])) return `${origin}/${profile[1]}/`;
   return null;

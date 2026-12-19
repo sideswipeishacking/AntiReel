@@ -667,6 +667,176 @@ async function loggedInExtensionLane() {
 // -------------------------------------------------------------------------------------------------
 
 /**
+ * The app's full-screen player /reels/<id>/ (structure recorded on 2026-12-19 on the phone site: one
+ * scrolling list of reels starting at the requested one, a "For you" menu above it, comments in a
+ * dialog outside the main area), built from synthetic elements on that address.
+ */
+async function appPlayerChecks(page) {
+  await page.goto(`${IG}/reels/C0ffee00009/`, 2000);
+  const here = await page.evaluate('location.pathname');
+  if (here !== '/reels/C0ffee00009/') {
+    check(`full-screen player (logged out, Instagram moved /reels/<id>/ to ${here}; not exercised)`, null);
+    return;
+  }
+  await page.evaluate(`(() => {
+    const item = (n) => '<div data-t="pitem' + n + '" style="height:600px;position:relative">' +
+      '<video muted playsinline style="width:100%;height:480px;display:block"></video>' +
+      '<div role="button" aria-label="Like" data-t="plike' + n + '">L</div>' +
+      '<div role="button" aria-haspopup="menu" data-t="pmore' + n + '">More</div>' +
+      '<a href="/reels/audio/' + n + '22/">Original audio</a></div>';
+    const main = document.createElement('main');
+    main.setAttribute('data-t', 'pmain');
+    main.innerHTML = '<div><div role="button" aria-haspopup="menu" data-t="foryou">For you</div></div>' +
+      '<div data-t="plist" style="position:fixed;left:0;top:0;width:300px;height:600px;overflow-y:scroll;z-index:2147483645;background:#000">' +
+      item(1) + item(2) + item(3) + '</div>';
+    document.body.prepend(main);
+    const dialog = document.createElement('div');
+    dialog.setAttribute('role', 'dialog');
+    dialog.setAttribute('data-t', 'pdialog');
+    dialog.style.cssText = 'position:fixed;left:0;top:300px;width:300px;height:200px;overflow-y:scroll;z-index:2147483647;background:#fff';
+    dialog.innerHTML = '<div style="height:1000px">comments</div>';
+    document.body.appendChild(dialog);
+    // Not recognised as a player (no sound link), but holding a video: the scroll safety net.
+    const loose = document.createElement('div');
+    loose.setAttribute('data-t', 'ploose');
+    loose.style.cssText = 'position:fixed;left:0;top:0;width:200px;height:200px;overflow-y:scroll;z-index:2147483646';
+    loose.innerHTML = '<div style="height:1000px"><video muted></video></div>';
+    document.body.appendChild(loose);
+    return true;
+  })()`);
+  await sleep(1500);
+  const s = await page.evaluate(`(async () => {
+    const q = (t) => document.querySelector('[data-t="' + t + '"]');
+    const shown = (t) => { const e = q(t); return !!e && e.getClientRects().length > 0 && !e.closest('[data-antireel-hidden]'); };
+    const list = q('plist');
+    const result = {
+      item1: shown('pitem1'), like1: shown('plike1'), more1: shown('pmore1'), item2: shown('pitem2'), item3: shown('pitem3'),
+      foryou: shown('foryou'), scrollable: list.scrollHeight > list.clientHeight + 1,
+    };
+    q('ploose').scrollTop = 300;
+    q('pdialog').scrollTop = 300;
+    await new Promise((done) => setTimeout(done, 400));
+    result.loose = q('ploose').scrollTop;
+    result.dialog = q('pdialog').scrollTop;
+    return result;
+  })()`);
+  check('full-screen player: the reel stays with its buttons (its own menu too)', s.item1 && s.like1 && s.more1, JSON.stringify(s));
+  check('full-screen player: the reels after it are hidden, nothing to scroll on to', !s.item2 && !s.item3 && !s.scrollable, JSON.stringify(s));
+  check('full-screen player: the "For you" menu (switching to another feed of reels) is hidden', !s.foryou);
+  check('full-screen player: a box holding a video snaps back when scrolled (safety net)', s.loose === 0, `scrollTop ${s.loose}`);
+  check('full-screen player: the comments sheet scrolls as usual', s.dialog === 300, `scrollTop ${s.dialog}`);
+}
+
+/** Synthetic feed posts with a sound button that toggles the video's sound, as Instagram's does. */
+const FEED_POSTS = `((ids) => {
+  const feed = document.createElement('div');
+  feed.setAttribute('data-t', 'feed');
+  feed.style.cssText = 'position:fixed;left:0;top:0;width:300px;height:1100px;z-index:2147483647;background:#fff';
+  for (const id of ids) {
+    const post = document.createElement('article');
+    post.setAttribute('data-t', id);
+    post.innerHTML = '<div style="position:relative;width:300px;height:250px">' +
+      '<video data-t="' + id + 'v" muted playsinline style="width:300px;height:250px;display:block"></video>' +
+      '<div role="button" aria-label="Toggle audio" data-t="' + id + 'b" style="position:absolute;right:4px;bottom:4px;width:40px;height:40px;background:#333"></div></div>' +
+      '<a href="/reels/audio/5/">Original audio</a> <a href="/someone.smoke/reel/' + id + 'REEL/">2d</a>';
+    const video = post.querySelector('video');
+    post.querySelector('[role="button"]').addEventListener('click', () => { video.muted = !video.muted; });
+    feed.appendChild(post);
+  }
+  document.body.appendChild(feed);
+  window.__playPost = async (id) => {
+    const video = document.querySelector('[data-t="' + id + 'v"]');
+    const canvas = document.createElement('canvas');
+    canvas.width = 16; canvas.height = 16;
+    canvas.getContext('2d').fillRect(0, 0, 16, 16);
+    video.srcObject = canvas.captureStream(5);
+    await video.play();
+    await new Promise((done) => setTimeout(done, 500));
+    return video.muted;
+  };
+  return true;
+})`;
+
+/** App: once you turn a video's sound on, the videos that start after it play with sound too. */
+async function appSoundChecks(page) {
+  await page.goto(`${IG}/`, 2000);
+  await page.evaluate(`${FEED_POSTS}(['sa', 'sb', 'sc', 'sd']) && sessionStorage.removeItem('antireel:sound') === undefined`);
+  const center = (id) => page.evaluate(`(() => { const r = document.querySelector('[data-t="${id}"]').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+  const setting = () => page.evaluate(`sessionStorage.getItem('antireel:sound')`);
+  const muted = (id) => page.evaluate(`document.querySelector('[data-t="${id}v"]').muted`);
+
+  const firstStartsMuted = await page.evaluate(`__playPost('sa')`);
+  const [ax, ay] = await center('sab');
+  await page.clickAt(ax, ay);
+  await sleep(500);
+  const afterTap = { sa: await muted('sa'), setting: await setting() };
+  const sbMuted = await page.evaluate(`__playPost('sb')`);
+  check('sound: videos start muted until you turn the sound on', firstStartsMuted === true);
+  check('sound: your tap on a sound button turns the sound on for the videos after it', afterTap.sa === false && afterTap.setting === 'on' && sbMuted === false, JSON.stringify({ afterTap, sbMuted }));
+
+  await sleep(1200);
+  const [bx, by] = await center('sbb');
+  await page.clickAt(bx, by);
+  await sleep(500);
+  const scMuted = await page.evaluate(`__playPost('sc')`);
+  check('sound: muting one again keeps the videos after it muted', (await muted('sb')) === true && (await setting()) === null && scMuted === true, JSON.stringify({ scMuted }));
+
+  await page.evaluate(`window.dispatchEvent(new Event('antireel:soundon')); true`);
+  await sleep(600);
+  check("sound: the app's volume buttons (antireel:soundon) turn the playing video's sound on", (await muted('sc')) === false && (await setting()) === 'on');
+
+  // A chat's reel player: its speaker is a small button laid over the video, outside the video's box
+  // (recorded 2026-12-19). AntiReel presses it, so Instagram's icon matches the sound.
+  const speaker = await page.evaluate(`(async () => {
+    const player = document.createElement('div');
+    player.setAttribute('data-t', 'chatplayer');
+    player.style.cssText = 'position:fixed;left:0;top:0;width:300px;height:500px;z-index:2147483647;background:#000';
+    player.innerHTML = '<div><div><video data-t="cpv" muted playsinline style="width:300px;height:500px;display:block"></video></div></div>' +
+      '<div role="button" data-t="cps" style="position:absolute;right:8px;top:8px;width:32px;height:32px"><svg aria-label="Audio is muted" width="24" height="24"></svg></div>';
+    document.body.appendChild(player);
+    const video = player.querySelector('video');
+    const icon = player.querySelector('svg');
+    player.querySelector('[role="button"]').addEventListener('click', () => {
+      video.muted = !video.muted;
+      icon.setAttribute('aria-label', video.muted ? 'Audio is muted' : 'Audio is playing');
+    });
+    const canvas = document.createElement('canvas');
+    canvas.width = 16; canvas.height = 16;
+    canvas.getContext('2d').fillRect(0, 0, 16, 16);
+    video.srcObject = canvas.captureStream(5);
+    await video.play();
+    await new Promise((done) => setTimeout(done, 600));
+    const result = { muted: video.muted, icon: icon.getAttribute('aria-label') };
+    player.remove();
+    return result;
+  })()`);
+  check("sound: a chat player's speaker button is pressed, so Instagram's icon matches the sound", speaker.muted === false && speaker.icon === 'Audio is playing', JSON.stringify(speaker));
+  await page.evaluate(`document.querySelector('[data-t="feed"]').remove(); sessionStorage.removeItem('antireel:sound'); true`);
+}
+
+/** App: a tap on a reel's video in a post opens it full screen; a double tap stays Instagram's like. */
+async function appTapChecks(page) {
+  await page.goto(`${IG}/`, 2000);
+  await page.evaluate(`${FEED_POSTS}(['ta'])`);
+  const tap = (t) => `(() => {
+    const el = document.querySelector('[data-t="${t}"]');
+    const r = el.getBoundingClientRect();
+    el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }));
+    return true;
+  })()`;
+  await page.evaluate(tap('tab'));
+  await page.evaluate(tap('tav'));
+  await sleep(120);
+  await page.evaluate(tap('tav'));
+  await sleep(1000);
+  check('tap: the sound button and a double tap on a reel leave the page alone', !page.requested(`${IG}/reels/taREEL/`) && (await page.evaluate('location.pathname')) === '/');
+  await page.evaluate(tap('tav'));
+  await sleep(1500);
+  await page.waitForLoad();
+  check('tap: a tap on a reel in a post opens it full screen', page.requested(`${IG}/reels/taREEL/`), await page.evaluate('location.pathname'));
+}
+
+/**
  * The phone app's injected script (mobile-app/src/blocker/blockerScript.generated.ts), without the
  * extension: registered with Page.addScriptToEvaluateOnNewDocument, i.e. in the page's own world at
  * document start, like the WebView's WKUserScript. iPhone user agent and screen size are emulated.
@@ -692,8 +862,14 @@ async function appBundleLane() {
       check('logged-out bottom bar (no Reels entry served, not exercised)', null);
     }
 
+    // In the app a reel opens in Instagram's full-screen player, locked to that reel.
     await page.goto(`${IG}/reels/C0ffee00005/`, 2000);
-    check('directly loaded /reels/<id>/ is replaced by /p/<id>/ at document start', page.requested(`${IG}/p/C0ffee00005/`), await page.evaluate('location.pathname'));
+    check('directly loaded /reels/<id>/ stays (the full-screen player of that reel)', !page.requested(`${IG}/p/C0ffee00005/`) && !page.requested(`${IG}/`), await page.evaluate('location.pathname'));
+
+    for (const [path, label] of [['/reel/C0ffee00007/', '/reel/<id>/'], ['/someone.smoke/reel/C0ffee00007/', '/<user>/reel/<id>/']]) {
+      await page.goto(`${IG}${path}`, 2000);
+      check(`directly loaded ${label} opens /reels/<id>/ at document start`, page.requested(`${IG}/reels/C0ffee00007/`), await page.evaluate('location.pathname'));
+    }
 
     await page.goto(`${IG}/reels/`, 2000);
     check('directly loaded /reels/ is replaced by the home feed', page.requested(`${IG}/`), await page.evaluate('location.pathname'));
@@ -702,9 +878,12 @@ async function appBundleLane() {
     await page.evaluate(`history.pushState({}, '', '/reels/C0ffee00006/'); true`);
     await sleep(3000);
     await page.waitForLoad();
-    check('history.pushState into the Reels feed loads /p/<id>/', page.requested(`${IG}/p/C0ffee00006/`), await page.evaluate('location.pathname'));
+    check('history.pushState into a reel loads its full-screen player fresh', page.requested(`${IG}/reels/C0ffee00006/`), await page.evaluate('location.pathname'));
 
     await syntheticDomChecks(page, '');
+    await appPlayerChecks(page);
+    await appSoundChecks(page);
+    await appTapChecks(page);
 
     await page.goto('https://example.com/', 1000);
     const untouched = await page.evaluate(`typeof window.__antireelActive === 'undefined' && typeof window.__antireelHistoryHook === 'undefined' && !document.querySelector('style[data-antireel]')`);

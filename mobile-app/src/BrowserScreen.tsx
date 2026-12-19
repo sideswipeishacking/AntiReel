@@ -147,7 +147,8 @@ export function BrowserScreen() {
       const decision = decideNavigation(request.url, request.isTopFrame);
       if (decision.action === 'allow') return true;
       if (decision.action === 'redirect') {
-        // e.g. /reels/<id>/ -> /reel/<id>/. Cancel this load and start the replacement.
+        // e.g. /<user>/reel/<id>/ -> /reels/<id>/ (the locked full-screen player), /reels/ -> /. Cancel
+        // this load and start the replacement.
         setTimeout(() => navigateTo(decision.target), 0);
         return false;
       }

@@ -96,7 +96,10 @@ function applyDnrRules(url) {
 }
 
 // ------------------------------------------------------------------------------------------------
-// Shared cases: [input URL, expected redirect target or null (unchanged)]
+// Shared cases: [input URL, expected redirect target or null (unchanged), the app's target if different]
+// The extension (rules.json, content.js) sends a reel to its post page. The app (content.js with
+// { app: true }, navigationPolicy.ts) opens it in Instagram's full-screen player /reels/<id>/, which
+// its blocker locks to that one reel, so /reels/<id>/ itself may load there.
 // ------------------------------------------------------------------------------------------------
 
 const REEL_CASES = [
@@ -108,18 +111,18 @@ const REEL_CASES = [
   ['https://m.instagram.com/reels/#top', 'https://m.instagram.com/'],
   ['http://www.instagram.com/reels/', 'https://www.instagram.com/'],
   // The Reels feed opened at one reel goes to that reel's post page (one reel, nothing to scroll on to).
-  ['https://www.instagram.com/reels/C1a2B3c4D5e/', 'https://www.instagram.com/p/C1a2B3c4D5e/'],
-  ['https://www.instagram.com/reels/C1a2B3c4D5e', 'https://www.instagram.com/p/C1a2B3c4D5e/'],
-  ['https://www.instagram.com/reels/C1a2B3c4D5e/?igsh=MTc4MmM1YmI2Ng==', 'https://www.instagram.com/p/C1a2B3c4D5e/'],
-  ['https://www.instagram.com/reels/Ab-_9xYz012/#comments', 'https://www.instagram.com/p/Ab-_9xYz012/'],
-  ['http://instagram.com/reels/C1a2B3c4D5e/', 'https://instagram.com/p/C1a2B3c4D5e/'],
-  ['https://www.instagram.com/reels/reels/', 'https://www.instagram.com/p/reels/'],
+  ['https://www.instagram.com/reels/C1a2B3c4D5e/', 'https://www.instagram.com/p/C1a2B3c4D5e/', null],
+  ['https://www.instagram.com/reels/C1a2B3c4D5e', 'https://www.instagram.com/p/C1a2B3c4D5e/', null],
+  ['https://www.instagram.com/reels/C1a2B3c4D5e/?igsh=MTc4MmM1YmI2Ng==', 'https://www.instagram.com/p/C1a2B3c4D5e/', null],
+  ['https://www.instagram.com/reels/Ab-_9xYz012/#comments', 'https://www.instagram.com/p/Ab-_9xYz012/', null],
+  ['http://instagram.com/reels/C1a2B3c4D5e/', 'https://instagram.com/p/C1a2B3c4D5e/', null],
+  ['https://www.instagram.com/reels/reels/', 'https://www.instagram.com/p/reels/', null],
   // /reel/<id>/ too: the desktop site answers it with a redirect into the Reels feed.
-  ['https://www.instagram.com/reel/C1a2B3c4D5e/', 'https://www.instagram.com/p/C1a2B3c4D5e/'],
-  ['https://www.instagram.com/reel/C1a2B3c4D5e', 'https://www.instagram.com/p/C1a2B3c4D5e/'],
-  ['https://www.instagram.com/reel/C1a2B3c4D5e/?igsh=abc', 'https://www.instagram.com/p/C1a2B3c4D5e/'],
-  ['https://m.instagram.com/reel/C1a2B3c4D5e/', 'https://m.instagram.com/p/C1a2B3c4D5e/'],
-  ['https://www.instagram.com/reel/reels/', 'https://www.instagram.com/p/reels/'],
+  ['https://www.instagram.com/reel/C1a2B3c4D5e/', 'https://www.instagram.com/p/C1a2B3c4D5e/', 'https://www.instagram.com/reels/C1a2B3c4D5e/'],
+  ['https://www.instagram.com/reel/C1a2B3c4D5e', 'https://www.instagram.com/p/C1a2B3c4D5e/', 'https://www.instagram.com/reels/C1a2B3c4D5e/'],
+  ['https://www.instagram.com/reel/C1a2B3c4D5e/?igsh=abc', 'https://www.instagram.com/p/C1a2B3c4D5e/', 'https://www.instagram.com/reels/C1a2B3c4D5e/'],
+  ['https://m.instagram.com/reel/C1a2B3c4D5e/', 'https://m.instagram.com/p/C1a2B3c4D5e/', 'https://m.instagram.com/reels/C1a2B3c4D5e/'],
+  ['https://www.instagram.com/reel/reels/', 'https://www.instagram.com/p/reels/', 'https://www.instagram.com/reels/reels/'],
   // Other pages under /reels/ (the audio page lists more reels) go to the home feed.
   ['https://www.instagram.com/reels/audio/1234567890/', 'https://www.instagram.com/'],
   ['https://www.instagram.com/reels/audio/', 'https://www.instagram.com/'],
@@ -129,11 +132,18 @@ const REEL_CASES = [
   ['https://www.instagram.com/some.user_1/reels/', 'https://www.instagram.com/some.user_1/'],
   ['https://www.instagram.com/SomeUser/reels', 'https://www.instagram.com/SomeUser/'],
   ['https://m.instagram.com/some.user_1/reels/?hl=de', 'https://m.instagram.com/some.user_1/'],
-  // Untouched: posts, a reel under its author (one reel), stories, profiles, Explore, messages, the feed.
+  // A reel under its author (a profile's grid, the date of a post in the feed): the extension leaves
+  // it (one reel on its post page), the app opens it full screen.
+  ['https://www.instagram.com/some.user_1/reel/C1a2B3c4D5e/?igsh=x', null, 'https://www.instagram.com/reels/C1a2B3c4D5e/'],
+  ['http://m.instagram.com/Some.User/reel/Ab-_9xYz012', null, 'https://m.instagram.com/reels/Ab-_9xYz012/'],
+  ['https://www.instagram.com/stories/reel/C1a2B3c4D5e/', null],
+  ['https://www.instagram.com/explore/reel/C1a2B3c4D5e/', null],
+  ['https://www.instagram.com/some.user_1/reel/C1a2B3c4D5e/comments/', null],
+  // Untouched: posts, stories, profiles, Explore, messages, the feed.
   ['https://www.instagram.com/', null],
   ['https://www.instagram.com/?variant=following', null],
   ['https://www.instagram.com/reel/C1a2B3c4D5e/comments/', null],
-  ['https://www.instagram.com/some.user_1/reel/C1a2B3c4D5e/', null],
+  ['https://www.instagram.com/some.user_1/reel/C1a2B3c4D5e/', null, 'https://www.instagram.com/reels/C1a2B3c4D5e/'],
   ['https://www.instagram.com/p/C1a2B3c4D5e/', null],
   ['https://www.instagram.com/some.user_1/p/C1a2B3c4D5e/', null],
   ['https://www.instagram.com/stories/some.user_1/3141592653589793238/', null],
@@ -167,12 +177,14 @@ const REEL_CASES = [
 ];
 
 describe('Reels URL redirects (same cases for every implementation)', () => {
-  for (const [input, expected] of REEL_CASES) {
-    test(`${input} -> ${expected ?? 'unchanged'}`, () => {
+  for (const [input, expected, appExpected = expected] of REEL_CASES) {
+    const name = appExpected === expected ? `${expected ?? 'unchanged'}` : `extension ${expected ?? 'unchanged'}, app ${appExpected ?? 'unchanged'}`;
+    test(`${input} -> ${name}`, () => {
       assert.equal(core.getReelRedirect(input), expected, 'chrome-extension/content.js');
       assert.equal(applyDnrRules(input), expected, 'chrome-extension/rules.json');
+      assert.equal(core.getReelRedirect(input, undefined, { app: true }), appExpected, 'content.js in the app');
       for (const [label, policy] of POLICIES) {
-        assert.equal(policy.getReelRedirect(input), expected, `mobile-app navigationPolicy.ts (${label})`);
+        assert.equal(policy.getReelRedirect(input), appExpected, `mobile-app navigationPolicy.ts (${label})`);
       }
     });
   }
@@ -184,6 +196,8 @@ describe('Reels URL redirects (same cases for every implementation)', () => {
     assert.equal(core.classifyReelUrl('/someone/reels/', 'https://www.instagram.com/someone/').kind, 'profile-tab');
     assert.equal(core.classifyReelUrl('/reels/', 'https://www.instagram.com/').kind, 'feed');
     assert.equal(core.classifyReelUrl('/reels/X1/', 'https://www.instagram.com/').kind, 'viewer');
+    assert.equal(core.classifyReelUrl('/reels/X1/', 'https://www.instagram.com/', { app: true }).kind, 'single');
+    assert.equal(core.getReelRedirect('/some.user/reel/REL_123/', 'https://www.instagram.com/', { app: true }), 'https://www.instagram.com/reels/REL_123/');
     assert.equal(core.getReelRedirect('not a url'), null);
     assert.equal(core.getReelRedirect(''), null);
     assert.equal(core.getReelRedirect(null), null);
@@ -209,8 +223,9 @@ const NAVIGATION_CASES = [
   // [url, isTopFrame, expected (subset of the decision)]
   ['https://www.instagram.com/', true, ALLOW],
   ['https://www.instagram.com/p/C1a2B3c4D5e/', true, ALLOW],
-  ['https://www.instagram.com/some.user_1/reel/C1a2B3c4D5e/', true, ALLOW],
-  ['https://www.instagram.com/reel/C1a2B3c4D5e/', true, { action: 'redirect', target: 'https://www.instagram.com/p/C1a2B3c4D5e/', reason: 'reels' }],
+  // A reel opens in Instagram's full-screen player, which the injected blocker locks to that reel.
+  ['https://www.instagram.com/some.user_1/reel/C1a2B3c4D5e/', true, { action: 'redirect', target: 'https://www.instagram.com/reels/C1a2B3c4D5e/', reason: 'reels' }],
+  ['https://www.instagram.com/reel/C1a2B3c4D5e/', true, { action: 'redirect', target: 'https://www.instagram.com/reels/C1a2B3c4D5e/', reason: 'reels' }],
   ['https://www.instagram.com/stories/some.user_1/3141592653589793238/', true, ALLOW],
   ['https://www.instagram.com/accounts/login/', true, ALLOW],
   ['https://www.instagram.com/challenge/?next=/', true, ALLOW],
@@ -219,11 +234,8 @@ const NAVIGATION_CASES = [
   ['https://accountscenter.instagram.com/', true, ALLOW],
   ['about:blank', true, ALLOW],
   ['https://www.instagram.com/reels/', true, { action: 'redirect', target: 'https://www.instagram.com/', reason: 'reels' }],
-  [
-    'https://www.instagram.com/reels/C1a2B3c4D5e/?igsh=abc',
-    true,
-    { action: 'redirect', target: 'https://www.instagram.com/p/C1a2B3c4D5e/', reason: 'reels' },
-  ],
+  ['https://www.instagram.com/reels/C1a2B3c4D5e/?igsh=abc', true, ALLOW],
+  ['http://www.instagram.com/reels/C1a2B3c4D5e/', true, { action: 'redirect', target: 'https://www.instagram.com/reels/C1a2B3c4D5e/', reason: 'https' }],
   ['https://www.instagram.com/some.user_1/reels/', true, { action: 'redirect', target: 'https://www.instagram.com/some.user_1/', reason: 'reels' }],
   ['http://www.instagram.com/p/C1a2B3c4D5e/', true, { action: 'redirect', target: 'https://www.instagram.com/p/C1a2B3c4D5e/', reason: 'https' }],
   // The link shim: Instagram targets load directly (Reels routes resolved), other sites are named.
@@ -248,7 +260,8 @@ const NAVIGATION_CASES = [
   // top frame, so other websites stay blocked; page-made about:/blob:/data: content passes silently.
   ['https://example.com/', undefined, { action: 'block', reason: 'external-site', host: 'example.com', notify: true }],
   ['https://www.instagram.com/', undefined, ALLOW],
-  ['https://www.instagram.com/reels/C1a2B3c4D5e/', undefined, { action: 'redirect', target: 'https://www.instagram.com/p/C1a2B3c4D5e/', reason: 'reels' }],
+  ['https://www.instagram.com/reels/C1a2B3c4D5e/', undefined, ALLOW],
+  ['https://www.instagram.com/reel/C1a2B3c4D5e/', undefined, { action: 'redirect', target: 'https://www.instagram.com/reels/C1a2B3c4D5e/', reason: 'reels' }],
   ['intent://instagram.com/_n/mainfeed/#Intent;package=com.instagram.android;scheme=https;end', undefined, { action: 'block', reason: 'unsupported-scheme', notify: true }],
   ['instagram://reels_home', undefined, { action: 'block', reason: 'unsupported-scheme', notify: true }],
   ['blob:https://www.instagram.com/0b1c2d3e-0000-4000-8000-000000000000', undefined, ALLOW],
@@ -274,18 +287,21 @@ describe('App navigation policy (iPhone/Android)', () => {
         assert.equal(policy.decideNavigation('https://example.com/some/page', true).action, 'block');
       });
 
-      test('a single reel (its post page) is left unchanged (required case)', () => {
+      test('a single reel opens in the full-screen player; its post page stays (required case)', () => {
         assert.deepEqual({ ...policy.decideNavigation('https://www.instagram.com/p/C1a2B3c4D5e/', true) }, ALLOW);
-        assert.deepEqual({ ...policy.decideNavigation('https://www.instagram.com/some.user/reel/C1a2B3c4D5e/', true) }, ALLOW);
+        assert.deepEqual({ ...policy.decideNavigation('https://www.instagram.com/reels/C1a2B3c4D5e/', true) }, ALLOW);
+        assert.equal(policy.decideNavigation('https://www.instagram.com/some.user/reel/C1a2B3c4D5e/', true).target, 'https://www.instagram.com/reels/C1a2B3c4D5e/');
+        assert.equal(policy.decideNavigation('https://www.instagram.com/reels/', true).target, 'https://www.instagram.com/');
       });
 
       test('pasted links ("Open Instagram link") are normalized, then go through the same policy', () => {
         assert.equal(policy.normalizeUserUrl('  instagram.com/reels/C1a2B3c4D5e/ '), 'https://instagram.com/reels/C1a2B3c4D5e/');
         assert.equal(policy.normalizeUserUrl('https://www.instagram.com/p/X/'), 'https://www.instagram.com/p/X/');
         assert.equal(policy.normalizeUserUrl('   '), null);
-        const pasted = policy.decideNavigation(policy.normalizeUserUrl('www.instagram.com/reels/C1a2B3c4D5e/?igsh=x'), true);
+        const pasted = policy.decideNavigation(policy.normalizeUserUrl('www.instagram.com/reel/C1a2B3c4D5e/?igsh=x'), true);
         assert.equal(pasted.action, 'redirect');
-        assert.equal(pasted.target, 'https://www.instagram.com/p/C1a2B3c4D5e/');
+        assert.equal(pasted.target, 'https://www.instagram.com/reels/C1a2B3c4D5e/');
+        assert.equal(policy.decideNavigation(policy.normalizeUserUrl('instagram.com/reels/'), true).target, 'https://instagram.com/');
         assert.equal(policy.decideNavigation(policy.normalizeUserUrl('example.com'), true).action, 'block');
         assert.equal(policy.decideNavigation(policy.normalizeUserUrl('javascript:alert(1)'), true).action, 'block');
       });
@@ -459,8 +475,9 @@ function fakeAnchor(href) {
   };
 }
 
-describe('Injected blocker runtime (app bundle = page-hook.js + content.js + content.css)', () => {
-  const script = appBlocker.buildScript();
+describe('Blocker runtime, extension behaviour (page-hook.js + content.js + content.css in one window)', () => {
+  // The app bundle without its ANTIREEL_APP switch: what the extension's two scripts do together.
+  const script = appBlocker.buildScript({ app: false });
 
   test('does nothing at all on non-Instagram pages', () => {
     for (const href of ['https://www.facebook.com/reels/', 'https://help.instagram.com/reels/', 'https://example.com/reels/']) {
@@ -647,6 +664,132 @@ describe('Injected blocker runtime (app bundle = page-hook.js + content.js + con
     const counts = [...browser.listeners.values()].map((list) => list.length);
     browser.run(script);
     assert.deepEqual([...browser.listeners.values()].map((list) => list.length), counts);
+  });
+});
+
+describe('Blocker runtime, app behaviour (the app bundle: reels full screen, locked to one)', () => {
+  const script = appBlocker.buildScript();
+
+  test('the app bundle carries the app switch; the extension variant does not', () => {
+    assert.match(script, /var ANTIREEL_APP = true;/);
+    assert.doesNotMatch(appBlocker.buildScript({ app: false }), /ANTIREEL_APP = true/);
+  });
+
+  test('does nothing at all on non-Instagram pages', () => {
+    for (const href of ['https://www.facebook.com/reels/X/', 'https://example.com/some.user/reel/X/']) {
+      const browser = createFakeBrowser(href);
+      browser.run(script);
+      browser.flushTimers();
+      assert.equal(browser.listeners.size, 0, `no listeners on ${href}`);
+      assert.deepEqual([...browser.log.replace, ...browser.log.assign], [], `no navigation on ${href}`);
+    }
+  });
+
+  test('a directly loaded /reels/<id>/ stays: it is the full-screen player of that reel', () => {
+    const browser = createFakeBrowser('https://www.instagram.com/reels/C1a2B3c4D5e/?igsh=x');
+    browser.run(script);
+    browser.flushTimers();
+    browser.win.dispatchEvent(new browser.FakeEvent('popstate'));
+    assert.deepEqual([...browser.log.replace, ...browser.log.assign], []);
+  });
+
+  test('/reel/<id>/ and /<user>/reel/<id>/ open the full-screen player; the Reels feed and tab still do not', () => {
+    for (const [from, to] of [
+      ['https://www.instagram.com/reel/C1a2B3c4D5e/', 'https://www.instagram.com/reels/C1a2B3c4D5e/'],
+      ['https://www.instagram.com/some.user/reel/C1a2B3c4D5e/?igsh=x', 'https://www.instagram.com/reels/C1a2B3c4D5e/'],
+      ['https://www.instagram.com/reels/', 'https://www.instagram.com/'],
+      ['https://www.instagram.com/reels/audio/123/', 'https://www.instagram.com/'],
+      ['https://www.instagram.com/some.user/reels/', 'https://www.instagram.com/some.user/'],
+    ]) {
+      const browser = createFakeBrowser(from);
+      browser.run(script);
+      assert.deepEqual(browser.log.replace, [to], from);
+    }
+  });
+
+  test('an in-page navigation into a reel becomes a fresh load of its full-screen player', () => {
+    for (const next of ['/reels/SPA_1/', '/some.user/reel/SPA_1/', '/reel/SPA_1/']) {
+      const browser = createFakeBrowser('https://www.instagram.com/');
+      browser.run(script);
+      browser.win.history.pushState({}, '', next);
+      assert.deepEqual(browser.log.pushState, [], `${next}: no history entry without a fresh load`);
+      assert.deepEqual(browser.log.assign, ['https://www.instagram.com/reels/SPA_1/'], next);
+    }
+  });
+
+  test('on the player, Instagram may rewrite the reel\'s own address, but not move on to another reel', () => {
+    const browser = createFakeBrowser('https://www.instagram.com/reels/OWN_1/');
+    browser.run(script);
+    browser.win.history.replaceState({}, '', '/reels/OWN_1/');
+    browser.win.history.pushState({}, '', '/reels/OWN_1/?x=1');
+    assert.deepEqual(browser.log.replaceState, ['/reels/OWN_1/']);
+    assert.deepEqual(browser.log.pushState, ['/reels/OWN_1/?x=1']);
+    browser.win.history.replaceState({}, '', '/reels/NEXT_2/');
+    assert.deepEqual(browser.log.replaceState, ['/reels/OWN_1/'], 'the next reel\'s address is not written');
+    assert.equal(browser.win.location.pathname, '/reels/OWN_1/');
+    assert.deepEqual([...browser.log.replace, ...browser.log.assign], [], 'and the player is not reloaded');
+  });
+
+  test("Instagram's stale Reels address on another page is still skipped, not followed", () => {
+    const browser = createFakeBrowser('https://www.instagram.com/direct/inbox/');
+    browser.run(script);
+    browser.win.history.replaceState({}, '', '/reels/STALE_1/');
+    browser.flushTimers();
+    assert.deepEqual(browser.log.replaceState, []);
+    assert.equal(browser.win.location.href, 'https://www.instagram.com/direct/inbox/');
+    assert.deepEqual([...browser.log.replace, ...browser.log.assign], []);
+  });
+
+  test('Navigation API: into a reel from elsewhere is a fresh load (not cancelled again); on the player it cannot move on', () => {
+    const browser = createFakeBrowser('https://www.instagram.com/', { navigationApi: true });
+    browser.run(script);
+    assert.equal(browser.navigate('/reels/NAV_1/'), true, 'cancelled');
+    assert.deepEqual(browser.log.assign, ['https://www.instagram.com/reels/NAV_1/'], '... and loaded fresh');
+    assert.equal(browser.navigate('https://www.instagram.com/reels/NAV_1/'), false, 'the load AntiReel started passes');
+
+    const player = createFakeBrowser('https://www.instagram.com/reels/NAV_2/', { navigationApi: true });
+    player.run(script);
+    assert.equal(player.navigate('/reels/NAV_2/', 'reload'), false, 'reloading the reel passes');
+    assert.equal(player.navigate('/reels/NAV_3/', 'replace'), true, 'moving on to another reel is cancelled');
+    assert.equal(player.navigate('/reels/NAV_2/?a=1', 'replace'), false, 'its own address passes');
+    assert.deepEqual([...player.log.replace, ...player.log.assign], []);
+    assert.equal(player.navigate('/some.user/reel/NAV_4/'), true, 'a link to another reel ...');
+    assert.deepEqual(player.log.assign, ['https://www.instagram.com/reels/NAV_4/'], '... opens that reel full screen');
+  });
+
+  test('clicks on reel links open the full-screen player; posts and modified clicks pass through', () => {
+    for (const href of ['/some.user/reel/CLICK_1/', '/reel/CLICK_1/', '/reels/CLICK_1/']) {
+      const browser = createFakeBrowser('https://www.instagram.com/');
+      browser.run(script);
+      const click = new browser.FakeEvent('click', { cancelable: true });
+      click.path = [fakeAnchor(href)];
+      browser.win.dispatchEvent(click);
+      assert.equal(click.defaultPrevented, true, href);
+      assert.deepEqual(browser.log.assign, ['https://www.instagram.com/reels/CLICK_1/'], href);
+    }
+    const fresh = createFakeBrowser('https://www.instagram.com/');
+    fresh.run(script);
+    for (const href of ['/p/CLICK_2/', '/stories/some.user/1/', '/some.user/']) {
+      const click = new fresh.FakeEvent('click', { cancelable: true });
+      click.path = [fakeAnchor(href)];
+      fresh.win.dispatchEvent(click);
+      assert.equal(click.defaultPrevented, false, href);
+    }
+    const ctrl = new fresh.FakeEvent('click', { cancelable: true });
+    ctrl.ctrlKey = true;
+    ctrl.path = [fakeAnchor('/some.user/reel/CLICK_3/')];
+    fresh.win.dispatchEvent(ctrl);
+    assert.equal(ctrl.defaultPrevented, false);
+    assert.deepEqual(fresh.log.assign, []);
+  });
+
+  test('a click on the reel the player already shows does not reload it', () => {
+    const browser = createFakeBrowser('https://www.instagram.com/reels/SAME_1/');
+    browser.run(script);
+    const click = new browser.FakeEvent('click', { cancelable: true });
+    click.path = [fakeAnchor('/reels/SAME_1/')];
+    browser.win.dispatchEvent(click);
+    assert.deepEqual([...browser.log.replace, ...browser.log.assign], []);
   });
 });
 
