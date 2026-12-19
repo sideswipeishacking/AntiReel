@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["AntiReelVolumeModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.antireelvolume.AntiReelVolumeModule"]
+  }
+}

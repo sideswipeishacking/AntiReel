@@ -3,7 +3,7 @@
     "name": "AntiReel",
     "slug": "antireel",
     "owner": "snap-studios-llc",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -14,6 +14,7 @@
     "ios": {
       "bundleIdentifier": "com.snapstudiosllc.antireel",
       "buildNumber": "1",
+      "runtimeVersion": "1.1.0",
       "supportsTablet": false,
       "config": {
         "usesNonExemptEncryption": false
@@ -30,6 +31,7 @@
     "android": {
       "package": "com.snapstudiosllc.antireel",
       "versionCode": 1,
+      "runtimeVersion": "1.0.0",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "monochromeImage": "./assets/adaptive-icon-monochrome.png",
@@ -64,9 +66,6 @@
       "eas": {
         "projectId": "699cbc38-49eb-454d-b24b-af1488f81144"
       }
-    },
-    "runtimeVersion": {
-      "policy": "appVersion"
     },
     "updates": {
       "url": "https://u.expo.dev/699cbc38-49eb-454d-b24b-af1488f81144"

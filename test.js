@@ -1046,7 +1046,39 @@ describe('Expo app configuration', () => {
     assert.equal((expo.ios.infoPlist || {}).UIBackgroundModes, undefined);
     assert.ok(!expo.plugins.some((plugin) => /PictureInPicture/i.test(String(plugin))));
     assert.match(readText('mobile-app/src/BrowserScreen.tsx'), /allowsPictureInPictureMediaPlayback=\{false\}/);
-    assert.ok(!fs.existsSync(path.join(APP_DIR, 'modules')), 'no native modules');
+    assert.deepEqual(fs.readdirSync(path.join(APP_DIR, 'modules')), ['antireel-volume'], 'one native module: the volume buttons');
+  });
+
+  test('the volume-button module: one name on every side, and optional, so older builds keep working', () => {
+    const dir = path.join(APP_DIR, 'modules', 'antireel-volume');
+    const config = readJson('mobile-app/modules/antireel-volume/expo-module.config.json');
+    assert.deepEqual(config.platforms, ['apple', 'android']);
+    assert.deepEqual(config.apple.modules, ['AntiReelVolumeModule']);
+    assert.deepEqual(config.android.modules, ['expo.modules.antireelvolume.AntiReelVolumeModule']);
+    const swift = readText('mobile-app/modules/antireel-volume/ios/AntiReelVolumeModule.swift');
+    const kotlin = readText('mobile-app/modules/antireel-volume/android/src/main/java/expo/modules/antireelvolume/AntiReelVolumeModule.kt');
+    assert.match(swift, /public final class AntiReelVolumeModule: Module \{/);
+    assert.match(kotlin, /^package expo\.modules\.antireelvolume$/m);
+    assert.match(kotlin, /class AntiReelVolumeModule : Module\(\)/);
+    for (const [side, source] of [['Swift', swift], ['Kotlin', kotlin]]) {
+      assert.match(source, /Name\("AntiReelVolume"\)/, `${side} module name`);
+      assert.match(source, /Events\("onVolumeChange"\)/, `${side} event`);
+      assert.match(source, /sendEvent\("onVolumeChange"/, `${side} sends it`);
+    }
+    // The audio session mixes with other apps' sound and plays nothing itself.
+    assert.match(swift, /setCategory\(\.ambient, mode: \.default, options: \[\.mixWithOthers\]\)/);
+    assert.ok(fs.existsSync(path.join(dir, 'ios', 'AntiReelVolume.podspec')));
+    // Builds made before the module (iOS and Android 1.0.0) get the same JavaScript over the air:
+    // there the module is missing, and the app must run on without it.
+    const index = readText('mobile-app/modules/antireel-volume/index.ts');
+    assert.match(index, /requireOptionalNativeModule<AntiReelVolumeModule>\('AntiReelVolume'\)/);
+    assert.doesNotMatch(index, /requireNativeModule\b/);
+    const screen = readText('mobile-app/src/BrowserScreen.tsx');
+    assert.match(screen, /if \(!AntiReelVolume\) return undefined;/);
+    assert.match(screen, /AntiReelVolume\.addListener\('onVolumeChange'/);
+    // ... and the page's blocker listens for what the app sends.
+    assert.match(screen, /new Event\('antireel:soundon'\)/);
+    assert.match(readText('chrome-extension/content.js'), /addEventListener\('antireel:soundon'/);
   });
 
   test('Android: no runtime permissions, no backups, no cleartext HTTP', () => {
@@ -1126,9 +1158,13 @@ describe('Expo app configuration', () => {
     }
     assert.ok(pkg.dependencies['expo-updates'], 'expo-updates installed');
     assert.equal(expo.updates.url, `https://u.expo.dev/${projectId}`);
-    // An update reaches only builds with the same runtime version: the app version (1.0.0). Native
-    // changes need a new version and a new build.
-    assert.deepEqual(expo.runtimeVersion, { policy: 'appVersion' });
+    // An update reaches only builds with the same runtime version, so each platform names the one
+    // its installed builds were made with: iOS 1.1.0 (with the volume-button module), Android 1.0.0
+    // (the released APK, without it). One `npx eas update` then reaches both (docs/development.md).
+    assert.equal(expo.runtimeVersion, undefined, 'no shared runtime version: one per platform');
+    assert.equal(expo.ios.runtimeVersion, '1.1.0');
+    assert.equal(expo.android.runtimeVersion, '1.0.0');
+    assert.equal(expo.version, '1.1.0');
     assert.equal(easJson.build.preview.channel, 'preview');
   });
 

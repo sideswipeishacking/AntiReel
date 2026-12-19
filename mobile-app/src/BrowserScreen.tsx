@@ -13,6 +13,7 @@ import type {
   WebViewRenderProcessGoneEvent,
 } from 'react-native-webview/lib/WebViewTypes';
 
+import { AntiReelVolume } from '../modules/antireel-volume';
 import { BLOCKER_SCRIPT } from './blocker/blockerScript.generated';
 import { FirstRunNotice } from './components/FirstRunNotice';
 import { LinkPrompt } from './components/LinkPrompt';
@@ -40,6 +41,9 @@ const IS_ANDROID = Platform.OS === 'android';
 /** Where "open outside the app" goes: Safari on iPhone, the default browser on Android. */
 const SYSTEM_BROWSER = IS_ANDROID ? 'your browser' : 'Safari';
 const OPEN_IN_SYSTEM_BROWSER = IS_ANDROID ? 'Open in browser' : 'Open in Safari';
+
+/** Tells the page's blocker (content.js) to turn the videos' sound on. */
+const SOUND_ON_SCRIPT = "window.dispatchEvent(new Event('antireel:soundon')); true;";
 
 type Session = { uri: string; key: number };
 type HttpFailure = { status: number; url: string };
@@ -291,6 +295,19 @@ export function BrowserScreen() {
   const goHome = useCallback(() => navigateTo(HOME_URL), [navigateTo]);
   const goBack = useCallback(() => webViewRef.current?.goBack(), []);
   const goForward = useCallback(() => webViewRef.current?.goForward(), []);
+  /**
+   * The phone's volume buttons turn the videos' sound on, as in Instagram's own app: the video that
+   * plays and every one after it, until you mute one (content.js). Builds without the native module
+   * (iOS and Android 1.0.0) get this code over the air too, and simply skip it.
+   */
+  useEffect(() => {
+    if (!AntiReelVolume) return undefined;
+    const subscription = AntiReelVolume.addListener('onVolumeChange', ({ volume }) => {
+      if (volume > 0) webViewRef.current?.injectJavaScript(SOUND_ON_SCRIPT);
+    });
+    return () => subscription.remove();
+  }, []);
+
   /** Android hardware/gesture Back: go back in the page history first; at its start, leave the app. */
   useEffect(() => {
     if (!IS_ANDROID) return undefined;
