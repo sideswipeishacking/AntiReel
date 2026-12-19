@@ -44,3 +44,12 @@ a[href="https://www.instagram.com/reels/"]:not(article a) {
 html[data-antireel-route="explore"] main > :not(nav):not(:has(input, textarea)) {
   display: none !important;
 }
+
+/* The app's home feed: a suggested post, folded to a hairline (content.js also sets this inline).
+   Removing it would leave blank room, because Instagram keeps space for posts it measures as empty. */
+article[data-antireel-folded] {
+  height: 1px !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+  visibility: hidden !important;
+}

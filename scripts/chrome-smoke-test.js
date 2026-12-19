@@ -346,7 +346,8 @@ const DNR_CASES = [
  * elements shaped like Instagram's (structure recorded on 2026-12-17) in a real Instagram page.
  */
 async function syntheticDomChecks(page, prefix) {
-  await page.goto(`${IG}/`, 2000);
+  // For you (/?variant=home): in the app, a plain "/" opens Following with a fresh load.
+  await page.goto(`${IG}/?variant=home`, 2000);
   await page.evaluate(`history.pushState({}, '', '/direct/t/1234567890/'); true`);
   await page.evaluate(`(() => {
     // Each reel's video sits in a frame box, but is sized by the item (as on Instagram, where the video
@@ -429,7 +430,7 @@ async function syntheticDomChecks(page, prefix) {
   })()`);
   check(`${prefix}chat reel player with only the shared reel: its frame is full width in the first painted frame`, solo.marked && solo.width >= solo.full - 1, JSON.stringify(solo));
   const frame = () => page.evaluate(frameState('frame1', '[data-t="item1"]'));
-  await page.evaluate(`history.pushState({}, '', '/'); true`);
+  await page.evaluate(`history.pushState({}, '', '/?variant=home'); true`);
   await sleep(1200);
   s = await state();
   f = await frame();
@@ -757,9 +758,96 @@ const FEED_POSTS = `((ids) => {
   return true;
 })`;
 
+/** Synthetic home-feed posts: one from an account you follow, suggested ones, and video posts. */
+const SUGGESTED_POSTS = `(() => {
+  const feed = document.createElement('div');
+  feed.setAttribute('data-t', 'sugg');
+  feed.style.cssText = 'position:fixed;left:0;top:0;width:300px;z-index:2147483647;background:#fff';
+  const make = (id, inner) => {
+    const post = document.createElement('article');
+    post.setAttribute('data-t', id);
+    post.innerHTML = inner;
+    feed.appendChild(post);
+  };
+  make('own', '<div><a href="/friend.smoke/">friend.smoke</a></div><div style="height:60px">photo</div>');
+  make('label', '<div><a href="/stranger.smoke/">stranger.smoke</a><div><span>Suggested for you</span></div></div><div style="height:60px">photo</div>');
+  make('follow', '<div><a href="/stranger2.smoke/">stranger2.smoke</a><div role="button" tabindex="0"><div>Follow</div></div></div><div style="height:60px">photo</div>');
+  make('caption', '<div><a href="/friend.smoke/">friend.smoke</a></div><div style="height:60px">photo</div><span>Suggested for you: my five favourite spots</span>');
+  document.body.appendChild(feed);
+  return true;
+})()`;
+
+const SHOWN_POSTS = `new Promise((done) => setTimeout(() => {
+  // Suggested posts are folded to a hairline (not removed), so Instagram's feed keeps its layout.
+  const shown = (id) => { const el = document.querySelector('[data-t="' + id + '"]'); return getComputedStyle(el).visibility !== 'hidden' && el.getBoundingClientRect().height > 2; };
+  done({ own: shown('own'), label: shown('label'), follow: shown('follow'), caption: shown('caption') });
+  document.querySelector('[data-t="sugg"]').remove();
+}, 700))`;
+
+/** Synthetic video posts; window.__startPost(id) starts one as Instagram does (play(), no tap). */
+const VIDEO_POSTS = `((ids) => {
+  const feed = document.createElement('div');
+  feed.setAttribute('data-t', 'vfeed');
+  feed.style.cssText = 'position:fixed;left:0;top:0;width:300px;z-index:2147483647;background:#fff';
+  for (const id of ids) {
+    const post = document.createElement('article');
+    post.setAttribute('data-t', id);
+    post.innerHTML = '<div style="height:200px"><video data-t="' + id + 'v" muted playsinline style="width:300px;height:200px;display:block"></video></div>';
+    feed.appendChild(post);
+  }
+  document.body.appendChild(feed);
+  window.__startPost = async (id) => {
+    const video = document.querySelector('[data-t="' + id + 'v"]');
+    const canvas = document.createElement('canvas');
+    canvas.width = 16; canvas.height = 16;
+    canvas.getContext('2d').fillRect(0, 0, 16, 16);
+    video.srcObject = canvas.captureStream(5);
+    try {
+      await video.play();
+    } catch (e) {
+      // paused before it began
+    }
+    await new Promise((done) => setTimeout(done, 500));
+    return video.paused;
+  };
+  return true;
+})`;
+
+/** App: the home feed opens on Following, hides suggested posts and does not start its videos. */
+async function appFeedChecks(page) {
+  await page.goto(`${IG}/p/C0ffee00008/`, 1000);
+  await page.evaluate(`sessionStorage.removeItem('antireel:following'); true`);
+  await page.goto(`${IG}/`, 3000);
+  check('home feed: a load of / opens Following instead (/?variant=following, For you one tap away)', page.documentRequests.some((r) => r.url === `${IG}/?variant=following`), await page.evaluate('location.pathname + location.search'));
+
+  await page.goto(`${IG}/?variant=following`, 2000);
+  await page.evaluate(SUGGESTED_POSTS);
+  const feed = await page.evaluate(SHOWN_POSTS);
+  check("home feed: suggested posts from accounts you don't follow are hidden (their label or a Follow button)", !feed.label && !feed.follow, JSON.stringify(feed));
+  check('home feed: posts from accounts you follow stay, also one whose caption says "Suggested for you"', feed.own && feed.caption, JSON.stringify(feed));
+
+  await page.evaluate(`${VIDEO_POSTS}(['va', 'vb'])`);
+  const started = await page.evaluate(`__startPost('va')`);
+  const center = await page.evaluate(`(() => { const r = document.querySelector('[data-t="vbv"]').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+  await page.clickAt(center[0], center[1]);
+  const tapped = await page.evaluate(`__startPost('vb')`);
+  check("home feed: a video Instagram starts on its own is paused at once (a still frame)", started === true);
+  check('home feed: a video you tap plays', tapped === false);
+  await page.evaluate(`document.querySelector('[data-t="vfeed"]').remove(); true`);
+
+  await page.goto(`${IG}/p/C0ffee00008/`, 2000);
+  await page.evaluate(SUGGESTED_POSTS);
+  const post = await page.evaluate(SHOWN_POSTS);
+  await page.evaluate(`${VIDEO_POSTS}(['vc'])`);
+  const elsewhere = await page.evaluate(`__startPost('vc')`);
+  check('other pages: no post is hidden and videos start as usual', post.label && post.follow && post.own && elsewhere === false, JSON.stringify({ post, paused: elsewhere }));
+  await page.evaluate(`document.querySelector('[data-t="vfeed"]').remove(); true`);
+}
+
 /** App: once you turn a video's sound on, the videos that start after it play with sound too. */
 async function appSoundChecks(page) {
-  await page.goto(`${IG}/`, 2000);
+  // A post page: the home feed's own videos no longer start without a tap (appFeedChecks).
+  await page.goto(`${IG}/p/C0ffee00008/`, 2000);
   await page.evaluate(`${FEED_POSTS}(['sa', 'sb', 'sc', 'sd']) && sessionStorage.removeItem('antireel:sound') === undefined`);
   const center = (id) => page.evaluate(`(() => { const r = document.querySelector('[data-t="${id}"]').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
   const setting = () => page.evaluate(`sessionStorage.getItem('antireel:sound')`);
@@ -816,7 +904,7 @@ async function appSoundChecks(page) {
 
 /** App: a tap on a reel's video in a post opens it full screen; a double tap stays Instagram's like. */
 async function appTapChecks(page) {
-  await page.goto(`${IG}/`, 2000);
+  await page.goto(`${IG}/?variant=following`, 2000);
   await page.evaluate(`${FEED_POSTS}(['ta'])`);
   const tap = (t) => `(() => {
     const el = document.querySelector('[data-t="${t}"]');
@@ -829,7 +917,7 @@ async function appTapChecks(page) {
   await sleep(120);
   await page.evaluate(tap('tav'));
   await sleep(1000);
-  check('tap: the sound button and a double tap on a reel leave the page alone', !page.requested(`${IG}/reels/taREEL/`) && (await page.evaluate('location.pathname')) === '/');
+  check('tap: the sound button and a double tap on a reel leave the page alone', !page.requested(`${IG}/reels/taREEL/`) && (await page.evaluate('location.pathname + location.search')) === '/?variant=following');
   await page.evaluate(tap('tav'));
   await sleep(1500);
   await page.waitForLoad();
@@ -851,7 +939,7 @@ async function appBundleLane() {
     await emulateIphone(page);
     await page.send('Page.addScriptToEvaluateOnNewDocument', { source: buildScript() });
 
-    await page.goto(`${IG}/`);
+    await page.goto(`${IG}/?variant=following`);
     const style = await page.evaluate(`(() => { const s = document.querySelector('style[data-antireel]'); return s && s.sheet ? s.sheet.cssRules.length : -1; })()`);
     check("injected <style> is accepted by Instagram's page (not blocked by its CSP)", style > 0, `${style} CSS rules active`);
     check('page hook active', (await page.evaluate('typeof window.__antireelHistoryHook')) === 'boolean');
@@ -874,7 +962,7 @@ async function appBundleLane() {
     await page.goto(`${IG}/reels/`, 2000);
     check('directly loaded /reels/ is replaced by the home feed', page.requested(`${IG}/`), await page.evaluate('location.pathname'));
 
-    await page.goto(`${IG}/`, 2000);
+    await page.goto(`${IG}/?variant=following`, 2000);
     await page.evaluate(`history.pushState({}, '', '/reels/C0ffee00006/'); true`);
     await sleep(3000);
     await page.waitForLoad();
@@ -882,6 +970,7 @@ async function appBundleLane() {
 
     await syntheticDomChecks(page, '');
     await appPlayerChecks(page);
+    await appFeedChecks(page);
     await appSoundChecks(page);
     await appTapChecks(page);
 

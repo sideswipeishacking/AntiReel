@@ -6,8 +6,12 @@
  * outside the app unless the user explicitly taps "Open in Safari" / "Open in browser" in the prompt.
  */
 
-/** Start page: the home feed. Instagram serves its mobile layout to phone WebViews. */
-export const HOME_URL = 'https://www.instagram.com/';
+/**
+ * Start page (and the toolbar's Home): the home feed's Following list, accounts you follow, newest
+ * first. For you is one tap away, the arrow at its top. Instagram serves its mobile layout to phone
+ * WebViews.
+ */
+export const HOME_URL = 'https://www.instagram.com/?variant=following';
 
 /** Hosts that serve the Reels feed. Keep in sync with REEL_HOSTS in chrome-extension/content.js. */
 const REEL_HOSTS = ['instagram.com', 'www.instagram.com', 'm.instagram.com'];

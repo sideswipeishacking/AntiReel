@@ -26,6 +26,9 @@
  * chat: /reels/<id>/ is Instagram's phone player, locked to that one reel (the reels after it hidden
  * and paused, nothing to scroll on to), and /reel/<id>/, /<user>/reel/<id>/ and a tap on a reel's video
  * in a post lead there. Once you turn a video's sound on, the videos after it play with sound too.
+ * The home feed is calmer: it opens on Following (For you is one tap away, the arrow at its top),
+ * suggested posts from accounts you don't follow are hidden, and its videos don't start on their
+ * own: each shows a still frame, and a tap opens the reel full screen.
  *
  * Constraints: no network access, no eval, no innerHTML, and nothing outside instagram.com /
  * www.instagram.com / m.instagram.com is ever touched.
@@ -142,6 +145,7 @@
     var ATTR_PAUSED = 'data-antireel-paused';
     var ATTR_WIDENED = 'data-antireel-widened';
     var ATTR_HELD = 'data-antireel-held';
+    var ATTR_FOLDED = 'data-antireel-folded';
     var SCAN_THROTTLE_MS = 250;
     var REDIRECT_GUARD_MS = 3000;
     // Set only by the app bundle; the Chrome extension ships content.css through the manifest.
@@ -218,6 +222,7 @@
 
     function onRouteChange() {
       checkCurrentLocation();
+      if (app) openFollowingInstead();
       scheduleScan();
     }
 
@@ -242,6 +247,27 @@
       el.removeAttribute(ATTR_HIDDEN);
       if (el.style.getPropertyValue('display') === 'none' && el.style.getPropertyPriority('display') === 'important') {
         el.style.removeProperty('display');
+      }
+    }
+
+    // A post folded to a hairline instead of removed: Instagram's home feed counts a post with no
+    // height as not yet measured and keeps 800 px of empty room for it (recorded 2026-12-19), so the
+    // feed would go blank where hidden posts were.
+    var FOLD_STYLE = [['height', '1px'], ['min-height', '0px'], ['overflow', 'hidden'], ['visibility', 'hidden']];
+
+    function fold(el) {
+      if (!el.hasAttribute(ATTR_FOLDED)) el.setAttribute(ATTR_FOLDED, '');
+      for (var i = 0; i < FOLD_STYLE.length; i++) {
+        if (el.style.getPropertyValue(FOLD_STYLE[i][0]) !== FOLD_STYLE[i][1]) {
+          el.style.setProperty(FOLD_STYLE[i][0], FOLD_STYLE[i][1], 'important');
+        }
+      }
+    }
+
+    function unfold(el) {
+      el.removeAttribute(ATTR_FOLDED);
+      for (var i = 0; i < FOLD_STYLE.length; i++) {
+        if (el.style.getPropertyPriority(FOLD_STYLE[i][0]) === 'important') el.style.removeProperty(FOLD_STYLE[i][0]);
       }
     }
 
@@ -325,6 +351,11 @@
     /** Pages with a full-screen reel player that must stay on its first reel. */
     function onLockedPlayerPage() {
       return onDirect() || onSingleReel();
+    }
+
+    /** True on the home feed in the app: For you, Following and Favorites are all "/" plus a query. */
+    function onHomeFeed() {
+      return app && loc.pathname === '/';
     }
 
     // Rescans at once when a watched chat-player box changes size. The browser reports that after
@@ -572,6 +603,21 @@
       held.forEach(function (el) {
         if (!el.hasAttribute(ATTR_HELD)) el.setAttribute(ATTR_HELD, '');
       });
+
+      // 6. The app's home feed: posts suggested from accounts you don't follow, folded (see fold()).
+      var folded = new Set();
+      if (onHomeFeed()) {
+        each('article', function (post) {
+          if (isSuggestedPost(post)) folded.add(post);
+        });
+      }
+      each('[' + ATTR_FOLDED + ']', function (el) {
+        if (!folded.has(el)) unfold(el);
+      });
+      folded.forEach(function (el) {
+        fold(el);
+        pauseVideosIn(el);
+      });
     }
 
     // ----- App: a tapped reel opens full screen ---------------------------------------------------
@@ -628,6 +674,89 @@
         go('https://' + loc.hostname.toLowerCase() + '/reels/' + id + '/', false);
       }, DOUBLE_TAP_MS);
       return true;
+    }
+
+    // ----- App: a calmer home feed ----------------------------------------------------------------
+    // Recorded on the phone site 2026-12-19: the feed switcher at the top ("For you") offers
+    // Following (/?variant=following) and Favorites; Following lists only accounts you follow, newest
+    // first, with an arrow back to For you (/?variant=home). Instagram's Home tab is a link to "/",
+    // which is For you. Its page is drawn from the address the server was asked for, so rewriting
+    // the address while the page loads still shows For you: the app loads Following itself.
+
+    var FOLLOWING_PATH = '/?variant=following';
+    var FOLLOWING_KEY = 'antireel:following';
+    // Should Instagram ever send Following back to "/", the app gives up instead of reloading again.
+    var FOLLOWING_RETRY_MS = 10000;
+    var SUGGESTED_LABEL = 'Suggested for you';
+
+    function followingUrl() {
+      return 'https://' + loc.hostname.toLowerCase() + FOLLOWING_PATH;
+    }
+
+    /** The plain home feed, "/" without a query: Instagram's Home tab, which shows For you. */
+    function isPlainHome(href) {
+      var url = parseUrl(href, loc.href);
+      return !!url && isReelHost(url.hostname) && url.pathname === '/' && !url.search && !url.hash;
+    }
+
+    /** A load of the plain home feed (the app's start, a redirect from the Reels tab) opens Following. */
+    function openFollowingInstead() {
+      if (!onHomeFeed() || !isPlainHome(loc.href)) return;
+      var now = Date.now();
+      try {
+        var last = Number(win.sessionStorage.getItem(FOLLOWING_KEY)) || 0;
+        if (now - last >= 0 && now - last < FOLLOWING_RETRY_MS) return;
+        win.sessionStorage.setItem(FOLLOWING_KEY, String(now));
+      } catch (e) {
+        return; // no storage, so no way to notice a loop: stay on For you
+      }
+      go(followingUrl(), true);
+    }
+
+    /**
+     * A tap on Instagram's Home tab opens Following, in the page (no reload): the address is set and
+     * Instagram's router is told, as on the browser's Back button. On Following itself it scrolls
+     * back to the top, as Instagram's own Home tab does there.
+     */
+    function openFollowingFromTab() {
+      if (String(loc.href) === followingUrl()) {
+        if (typeof win.scrollTo === 'function') win.scrollTo(0, 0);
+        return;
+      }
+      if (typeof win.PopStateEvent !== 'function') {
+        go(followingUrl(), false);
+        return;
+      }
+      try {
+        win.history.pushState({}, '', FOLLOWING_PATH);
+        win.dispatchEvent(new win.PopStateEvent('popstate', { state: win.history.state }));
+      } catch (e) {
+        go(followingUrl(), false);
+      }
+    }
+
+    /** True for an element whose own text, spaces aside, is exactly label. */
+    function saysExactly(el, label) {
+      return (el.textContent || '').replace(/\s+/g, ' ').trim() === label;
+    }
+
+    /**
+     * A post For you suggests from an account you don't follow: it carries Instagram's "Suggested for
+     * you" line or a Follow button by the author's name (followed accounts' posts have neither).
+     * Instagram's labels are matched in English, the language of the phone it was recorded on.
+     */
+    function isSuggestedPost(post) {
+      var found = false;
+      if ((post.textContent || '').indexOf(SUGGESTED_LABEL) !== -1) {
+        each('span, div', function (el) {
+          if (!found && !el.firstElementChild && saysExactly(el, SUGGESTED_LABEL)) found = true;
+        }, post);
+        if (found) return true;
+      }
+      each('button, [role="button"]', function (button) {
+        if (!found && saysExactly(button, 'Follow')) found = true;
+      }, post);
+      return found;
     }
 
     // ----- App: the sound stays on ----------------------------------------------------------------
@@ -734,7 +863,7 @@
       // Your taps: a pointerup (a scroll ends in pointercancel instead) or a click. Script clicks,
       // such as unmute()'s on a sound button, are not trusted and don't count.
       function rememberTap(event) {
-        if (event.isTrusted) lastTap = { at: Date.now() };
+        if (event.isTrusted) lastTap = { at: Date.now(), target: event.target };
       }
       win.addEventListener('pointerup', rememberTap, true);
       win.addEventListener('click', rememberTap, true);
@@ -758,6 +887,25 @@
             retries.set(video, count + 1);
             unmute(video);
           }
+        }
+      }, true);
+
+      // The home feed's videos don't start on their own: Instagram starts each one as it scrolls into
+      // view, and it is paused at once, so it shows a still frame under Instagram's play icon
+      // (Instagram leaves it paused; recorded 2026-12-19). A tap on a reel opens it full screen
+      // (openTappedReel); a tap on any other video in a post plays it there.
+      doc.addEventListener('play', function (event) {
+        var video = event.target;
+        if (!onHomeFeed() || !video || video.tagName !== 'VIDEO') return;
+        var post = video.closest('article');
+        if (!post) return;
+        var tapped = Date.now() - lastTap.at < USER_TAP_MS && lastTap.target && lastTap.target.nodeType === 1 &&
+          post.contains(lastTap.target);
+        if (tapped) return;
+        try {
+          video.pause();
+        } catch (e) {
+          // ignore
         }
       }, true);
 
@@ -963,6 +1111,13 @@
         if (app) openTappedReel(event);
         return;
       }
+      // The app: Instagram's Home tab opens the Following feed rather than For you.
+      if (app && isPlainHome(anchor.getAttribute('href'))) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        openFollowingFromTab();
+        return;
+      }
       var result = classify(anchor.getAttribute('href'));
       if (!result) return;
       event.preventDefault();
@@ -983,6 +1138,7 @@
 
     tryEnsureStyle();
     checkCurrentLocation();
+    if (app) openFollowingInstead();
     scheduleScan();
   }
 })();

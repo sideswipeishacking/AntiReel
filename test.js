@@ -311,7 +311,8 @@ describe('App navigation policy (iPhone/Android)', () => {
         assert.equal(policy.isInstagramUrl('https://www.facebook.com/'), false);
         assert.equal(policy.isInstagramUrl('instagram://x'), false);
         assert.equal(policy.isInstagramUrl(null), false);
-        assert.equal(policy.HOME_URL, 'https://www.instagram.com/');
+        assert.equal(policy.HOME_URL, 'https://www.instagram.com/?variant=following');
+        assert.deepEqual(policy.decideNavigation(policy.HOME_URL, true), { action: 'allow' }, 'the start page loads as it is');
       });
 
       test('unwrapLinkShim returns only http(s) targets of l.instagram.com', () => {
@@ -343,7 +344,7 @@ describe('App navigation policy (iPhone/Android)', () => {
  * Minimal window/document stand-in: enough for the blocker's redirect and navigation wiring.
  * DOM hiding needs a real page and is covered by the live smoke test (scripts/chrome-smoke-test.js).
  */
-function createFakeBrowser(href, { navigationApi = false } = {}) {
+function createFakeBrowser(href, { navigationApi = false, storage = null } = {}) {
   const url = new URL(href);
   const log = { replace: [], assign: [], pushState: [], replaceState: [], styles: [] };
   const listeners = new Map();
@@ -422,6 +423,7 @@ function createFakeBrowser(href, { navigationApi = false } = {}) {
   if (navigationApi) {
     win.navigation = { addEventListener: (type, fn) => type === 'navigate' && navigateListeners.push(fn) };
   }
+  if (storage) win.sessionStorage = storage;
   win.window = win;
   win.document = {
     readyState: 'complete',
@@ -463,6 +465,17 @@ function createFakeBrowser(href, { navigationApi = false } = {}) {
       for (const fn of navigateListeners) fn(event);
       return event.defaultPrevented;
     },
+  };
+}
+
+/** sessionStorage stand-in; one store can be shared by several fake documents (one app session). */
+function fakeStorage() {
+  const items = new Map();
+  return {
+    items,
+    getItem: (key) => (items.has(key) ? items.get(key) : null),
+    setItem: (key, value) => items.set(key, String(value)),
+    removeItem: (key) => items.delete(key),
   };
 }
 
@@ -790,6 +803,92 @@ describe('Blocker runtime, app behaviour (the app bundle: reels full screen, loc
     click.path = [fakeAnchor('/reels/SAME_1/')];
     browser.win.dispatchEvent(click);
     assert.deepEqual([...browser.log.replace, ...browser.log.assign], []);
+  });
+
+  test('a load of the plain home feed opens Following instead; For you and other pages stay', () => {
+    const storage = fakeStorage();
+    const home = createFakeBrowser('https://www.instagram.com/', { storage });
+    home.run(script);
+    assert.deepEqual(home.log.replace, ['https://www.instagram.com/?variant=following']);
+    for (const href of [
+      'https://www.instagram.com/?variant=following',
+      'https://www.instagram.com/?variant=home',
+      'https://www.instagram.com/?variant=favorites',
+      'https://www.instagram.com/some.user/',
+      'https://www.instagram.com/direct/inbox/',
+    ]) {
+      const page = createFakeBrowser(href, { storage: fakeStorage() });
+      page.run(script);
+      page.flushTimers();
+      assert.deepEqual([...page.log.replace, ...page.log.assign], [], href);
+    }
+    const extension = createFakeBrowser('https://www.instagram.com/', { storage: fakeStorage() });
+    extension.run(appBlocker.buildScript({ app: false }));
+    extension.flushTimers();
+    assert.deepEqual([...extension.log.replace, ...extension.log.assign], [], 'the extension leaves the home feed as it is');
+  });
+
+  test('should Instagram send Following back to the plain home feed, the app does not reload again', () => {
+    const storage = fakeStorage();
+    const first = createFakeBrowser('https://www.instagram.com/', { storage });
+    first.run(script);
+    assert.equal(first.log.replace.length, 1);
+    const bounced = createFakeBrowser('https://www.instagram.com/', { storage });
+    bounced.run(script);
+    bounced.win.dispatchEvent(new bounced.FakeEvent('popstate'));
+    bounced.flushTimers();
+    assert.deepEqual([...bounced.log.replace, ...bounced.log.assign], [], 'For you is shown rather than a reload loop');
+    storage.setItem('antireel:following', String(Date.now() - 60000));
+    const later = createFakeBrowser('https://www.instagram.com/', { storage });
+    later.run(script);
+    assert.deepEqual(later.log.replace, ['https://www.instagram.com/?variant=following'], 'a minute later it opens Following again');
+    const noStorage = createFakeBrowser('https://www.instagram.com/');
+    noStorage.run(script);
+    assert.deepEqual([...noStorage.log.replace, ...noStorage.log.assign], [], 'without storage there is no loop guard, so it stays');
+  });
+
+  test("Instagram's Home tab opens Following in the page; on Following it scrolls to the top", () => {
+    const browser = createFakeBrowser('https://www.instagram.com/direct/inbox/', { storage: fakeStorage() });
+    const popped = [];
+    browser.win.PopStateEvent = class extends browser.FakeEvent {
+      constructor(type, init) {
+        super(type, init);
+        popped.push(type);
+      }
+    };
+    let scrolled = 0;
+    browser.win.scrollTo = () => scrolled++;
+    browser.run(script);
+    for (const href of ['/', 'https://www.instagram.com/']) {
+      const click = new browser.FakeEvent('click', { cancelable: true });
+      click.path = [fakeAnchor(href)];
+      browser.win.dispatchEvent(click);
+      assert.equal(click.defaultPrevented, true, href);
+    }
+    assert.deepEqual(browser.log.pushState, ['/?variant=following'], 'one in-page step to Following');
+    assert.deepEqual(popped, ['popstate'], "Instagram's router is told");
+    assert.equal(scrolled, 1, 'the second tap, on Following, scrolls to the top');
+    assert.deepEqual([...browser.log.replace, ...browser.log.assign], [], 'no reload');
+    for (const href of ['/?variant=home', '/some.user/']) {
+      const click = new browser.FakeEvent('click', { cancelable: true });
+      click.path = [fakeAnchor(href)];
+      browser.win.dispatchEvent(click);
+      assert.equal(click.defaultPrevented, false, `${href} is left to Instagram`);
+    }
+
+    const old = createFakeBrowser('https://www.instagram.com/some.user/', { storage: fakeStorage() });
+    old.run(script);
+    const click = new old.FakeEvent('click', { cancelable: true });
+    click.path = [fakeAnchor('/')];
+    old.win.dispatchEvent(click);
+    assert.deepEqual(old.log.assign, ['https://www.instagram.com/?variant=following'], 'without PopStateEvent: a fresh load');
+
+    const extension = createFakeBrowser('https://www.instagram.com/some.user/');
+    extension.run(appBlocker.buildScript({ app: false }));
+    const plain = new extension.FakeEvent('click', { cancelable: true });
+    plain.path = [fakeAnchor('/')];
+    extension.win.dispatchEvent(plain);
+    assert.equal(plain.defaultPrevented, false, 'the extension leaves the Home tab alone');
   });
 });
 
