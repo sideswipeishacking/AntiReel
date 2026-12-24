@@ -23,7 +23,7 @@ AntiReel comes in three parts that share one blocker:
 | Part | What it is | Where it blocks Reels |
 |---|---|---|
 | **Browser extension** ([`chrome-extension/`](chrome-extension)) | Manifest V3 extension, loaded unpacked | instagram.com in desktop **Brave** and **Google Chrome** (other Chromium browsers should work but are untested) |
-| **Android app** ([`mobile-app/`](mobile-app)) | Expo / React Native app with its own built-in Instagram browser. Build the APK yourself in Expo's cloud | Instagram opened **inside the AntiReel app** |
+| **Android app** ([`mobile-app/`](mobile-app)) | Expo / React Native app with its own built-in Instagram browser. **[Download the APK](https://github.com/sideswipeishacking/AntiReel/releases/latest)** | Instagram opened **inside the AntiReel app** |
 | **iPhone app** ([`mobile-app/`](mobile-app)) | The same app, built for iOS. Build it yourself (Apple requires a developer account) | Instagram opened **inside the AntiReel app** |
 
 > [!IMPORTANT]
@@ -45,9 +45,14 @@ There is no button or popup; it simply works on instagram.com. The full guide co
 
 ### Android app
 
-No ready-made APK is published yet, so you build your own in Expo's cloud and install it on your phone (Android 7.0 or newer). You need a free **Expo account** and **Node.js 20+**; no Android Studio and no Google Play account. Every step is in **[docs/build-android.md](docs/build-android.md#option-2-build-it-yourself-with-eas)**.
+1. On your Android phone (Android 7.0 or newer), download **[AntiReel-android.apk](https://github.com/sideswipeishacking/AntiReel/releases/latest/download/AntiReel-android.apk)** from the latest [release](https://github.com/sideswipeishacking/AntiReel/releases/latest).
+2. Open it and allow your browser or Files app to install it when Android asks.
+3. Open **AntiReel** and sign in to Instagram with your username and password.
+4. Close the app completely and open it again once, so it uses the newest blocker.
 
-Then open **AntiReel** and sign in to Instagram with your username and password.
+Fixes to the blocker arrive over the air: the app downloads them when it starts and uses them from the next start.
+
+It isn't on the Play Store, so Android treats it as an "unknown app"; Play Protect may ask you to confirm. The full guide covers checking the download, updating, building your own APK and troubleshooting: **[docs/build-android.md](docs/build-android.md)**.
 
 ### iPhone app
 
@@ -75,7 +80,7 @@ Then point the project at your own Expo account and bundle ID, register your iPh
 | Guide | What's in it |
 |---|---|
 | **[Browser extension](docs/browser-extension.md)** | Install in Brave, Chrome and other Chromium browsers, check it works, permissions, update, remove, troubleshooting |
-| **[Android app](docs/build-android.md)** | Build the APK with EAS (or locally), install it, test in the Android Studio emulator, use the app, permissions, troubleshooting |
+| **[Android app](docs/build-android.md)** | Install the APK, build your own with EAS (or locally), test in the Android Studio emulator, use the app, permissions, troubleshooting |
 | **[iPhone app](docs/build-ios.md)** | Compile it yourself with EAS, install it with Developer Mode, use the app, rebuild, troubleshooting |
 | **[Development](docs/development.md)** | How Instagram's pages behave, how the blocker works, app internals, project layout, tests, live smoke test, test results, manual checklist, fixing it after Instagram changes |
 | **[Changelog](CHANGELOG.md)** | What changed in each version |
