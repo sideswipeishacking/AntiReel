@@ -1,6 +1,6 @@
 # Android app: install it, or build it yourself
 
-The Android app is the same Expo project as the iPhone app ([`mobile-app/`](../mobile-app)): an Instagram browser without the Reels feed. Stories, your feed (its reels play inline), posts, profiles and messages work, a tapped reel opens on its own, and the Reels tab is gone. You can install the ready-made APK from this repository's Releases page, or build your own copy in Expo's cloud.
+The Android app is the same Expo project as the iPhone app ([`mobile-app/`](../mobile-app)): an Instagram browser without the Reels feed. Stories, your feed (its reels play inline), posts, profiles and messages work, a tapped reel opens on its own, and the Reels tab is gone. You build your own copy in Expo's cloud (option 2); a ready-made APK (option 1) is not published yet.
 
 > [!IMPORTANT]
 > The app filters Instagram **only inside its own built-in browser**. The official Instagram app, Chrome and other browsers keep showing the Reels feed; Android gives apps no way to change them. Use AntiReel instead of the Instagram app, and uninstall the Instagram app (or at least disable it).
@@ -10,6 +10,9 @@ The Android app is the same Expo project as the iPhone app ([`mobile-app/`](../m
 ---
 
 ## Option 1: Download the APK
+
+> [!NOTE]
+> **No release is published yet**, so the links below don't work for now. Use [option 2](#option-2-build-it-yourself-with-eas). This section describes how it works once an APK is on the Releases page.
 
 **Direct download:** <https://github.com/sideswipeishacking/AntiReel/releases/latest/download/AntiReel-android.apk>
 (all versions: [Releases](https://github.com/sideswipeishacking/AntiReel/releases))

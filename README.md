@@ -16,12 +16,14 @@ The Reels feed is the endless swipe from one reel to the next. AntiReel removes 
 | **Explore** | Search works; the grid of suggested posts and reels is hidden |
 | **Posts, profiles, messages, notifications** | Untouched |
 
+**Jump to:** [Browser extension](#browser-extension-brave-chrome) · [Android app](#android-app) · [iPhone app](#iphone-app) · [Documentation](#documentation) · [Privacy](#privacy) · [Limitations](#limitations) · [Contributing](#contributing)
+
 AntiReel comes in three parts that share one blocker:
 
 | Part | What it is | Where it blocks Reels |
 |---|---|---|
 | **Browser extension** ([`chrome-extension/`](chrome-extension)) | Manifest V3 extension, loaded unpacked | instagram.com in desktop **Brave** and **Google Chrome** (other Chromium browsers should work but are untested) |
-| **Android app** ([`mobile-app/`](mobile-app)) | Expo / React Native app with its own built-in Instagram browser. **[Download the APK](https://github.com/sideswipeishacking/AntiReel/releases/latest)** | Instagram opened **inside the AntiReel app** |
+| **Android app** ([`mobile-app/`](mobile-app)) | Expo / React Native app with its own built-in Instagram browser. Build the APK yourself in Expo's cloud | Instagram opened **inside the AntiReel app** |
 | **iPhone app** ([`mobile-app/`](mobile-app)) | The same app, built for iOS. Build it yourself (Apple requires a developer account) | Instagram opened **inside the AntiReel app** |
 
 > [!IMPORTANT]
@@ -43,13 +45,9 @@ There is no button or popup; it simply works on instagram.com. The full guide co
 
 ### Android app
 
-1. On your Android phone (Android 7.0 or newer), download **[AntiReel-android.apk](https://github.com/sideswipeishacking/AntiReel/releases/latest/download/AntiReel-android.apk)** from the latest [release](https://github.com/sideswipeishacking/AntiReel/releases/latest).
-2. Open it and allow your browser or Files app to install it when Android asks.
-3. Open **AntiReel** and sign in to Instagram with your username and password.
+No ready-made APK is published yet, so you build your own in Expo's cloud and install it on your phone (Android 7.0 or newer). You need a free **Expo account** and **Node.js 20+**; no Android Studio and no Google Play account. Every step is in **[docs/build-android.md](docs/build-android.md#option-2-build-it-yourself-with-eas)**.
 
-Fixes to the blocker arrive over the air: the app downloads them when it starts and uses them from the next start.
-
-It isn't on the Play Store, so Android treats it as an "unknown app"; Play Protect may ask you to confirm. The full guide covers checking the download, updating, building your own APK with Expo's cloud, trying it in the Android Studio emulator, and troubleshooting: **[docs/build-android.md](docs/build-android.md)**.
+Then open **AntiReel** and sign in to Instagram with your username and password.
 
 ### iPhone app
 
@@ -77,9 +75,11 @@ Then point the project at your own Expo account and bundle ID, register your iPh
 | Guide | What's in it |
 |---|---|
 | **[Browser extension](docs/browser-extension.md)** | Install in Brave, Chrome and other Chromium browsers, check it works, permissions, update, remove, troubleshooting |
-| **[Android app](docs/build-android.md)** | Install the APK, build your own with EAS (or locally), test in the Android Studio emulator, use the app, permissions, troubleshooting |
+| **[Android app](docs/build-android.md)** | Build the APK with EAS (or locally), install it, test in the Android Studio emulator, use the app, permissions, troubleshooting |
 | **[iPhone app](docs/build-ios.md)** | Compile it yourself with EAS, install it with Developer Mode, use the app, rebuild, troubleshooting |
-| **[Development](docs/development.md)** | How Instagram's pages behave, how the blocker works, app internals, project layout, tests, live smoke test, manual checklist, fixing it after Instagram changes |
+| **[Development](docs/development.md)** | How Instagram's pages behave, how the blocker works, app internals, project layout, tests, live smoke test, test results, manual checklist, fixing it after Instagram changes |
+| **[Changelog](CHANGELOG.md)** | What changed in each version |
+| **[Contributing](CONTRIBUTING.md)** | Reporting a problem, making a change |
 
 ---
 
@@ -110,33 +110,18 @@ Instagram itself sees your activity as it would in any browser.
 
 ## What has been tested
 
-- **Extension:** 193 unit and configuration tests, plus a live smoke test against real Instagram in Brave 1.99 (54 checks, all passing on 2026-12-17):
-  - **logged out, throwaway profile:** every redirect rule fires before the page loads; in-page navigation, clicks and Instagram's stale Reels address are handled;
-  - **signed in, test account:**
-    - the Reels menu entry, the profile Reels tab and the Explore grid are hidden, with no empty gap left;
-    - stories, feed posts and Explore search stay;
-    - a reel in the feed plays inline;
-    - clicking it opens only that reel, with no Reels feed behind it;
-  - **hiding rules on synthetic Instagram-shaped elements:** the chat reel player keeps only the shared reel, at full width from the first painted frame, and buttons next to a Reels link stay.
-- **Full screen and sound in the app** (2026-12-19): 212 unit tests now (both behaviours), and the live smoke test's 68 checks in Brave 1.99, all passing, the extension's signed-in lane among them. The app's script was also run on real Instagram, signed in, as the iPhone web view at the app's size:
-  - turning one feed reel's sound on gave every later reel sound as it started, with Instagram's own speaker icon matching;
-  - a tap on a reel in the feed, on a post page and in a profile's grid opened that reel full screen, with sound;
-  - there, one of the six reels Instagram loads was shown, the "For you" menu was hidden, and a swipe, a scroll and the arrow key all left the reel in place; the comments opened and scrolled;
-  - a reel sent in a chat still opened locked, with its speaker icon matching the sound;
-  - Back returned to the feed (at its top).
+| Part | Tested |
+|---|---|
+| **All parts** | 216 unit and configuration tests; a live smoke test of 74 checks against real Instagram in Brave 1.99, logged out and signed in (2026-12-19) |
+| **Browser extension** | In Brave. Google Chrome and other Chromium browsers should work but are not tested |
+| **iPhone app** | 1.1.0, installed and in use on a real iPhone |
+| **Android app** | 1.0.0, on the Android Studio emulator, signed out only. Signed-in use, uploads and the 1.1.0 volume buttons are not tested on Android yet |
 
-  Not tested yet: the iPhone and Android web views themselves (Instagram could behave differently there), and stories with the sound turned on.
-- **The calmer home feed and the volume buttons** (2026-12-19): 216 unit tests and 74 smoke checks in Brave 1.99, all passing. On real Instagram, signed in, as the iPhone web view:
-  - loading the home feed opened Following, with the arrow back to For you; Instagram's Home button opened Following without a reload, and on Following scrolled back to the top;
-  - no feed video played on its own while scrolling: each showed a still under Instagram's play icon. A tap on one opened that reel full screen, playing;
-  - For you hid 8 of 13 posts (every one marked suggested or with a Follow button) and showed every other post; with the hidden posts folded rather than removed, Instagram's feed kept its layout (no blank screens while scrolling).
+What each check covers, and how to run them: [docs/development.md](docs/development.md#tests).
 
-  The iPhone app 1.1.0 was built with EAS (its volume-button module compiled without warnings); the module's Android side compiles too (Gradle, locally), but isn't in an Android build yet. Not tested yet: the volume buttons on a real iPhone, and the new feed in the phones' own web views.
-- **App blocker** (the same script the phone apps inject): the same unit tests, and the smoke test's iPhone-emulation lane on real Instagram. Instagram's page accepts its stylesheet, and the redirects work at document start. A reel shared in a chat was checked against Instagram's live player as the iPhone web view at the app's size (393 × 700 points, also with the keyboard's height taken away): the shared reel fills the width and keeps its sound, like, comment and share buttons, and nothing scrolls on.
-- **Android app:** the release APK on the Android Studio emulator (Pixel 9 Pro, Android 17), signed out: first-run notice, bottom bar, blocked app links, Back button, error panel and *Try again*. Over-the-air updates: a published update was downloaded on the next launch and running from the launch after that. Signed-in use, including uploads, has not been tested on Android yet. See [docs/development.md](docs/development.md#android-emulator-testing).
-- **iPhone app:** built with EAS and installed on an iPhone. There, a reel shared in a chat first lost its buttons and scrolled on to more reels; with that fixed, Instagram's frame still cut off the right side (a black stripe over the buttons, as Instagram's own page does at that size). The next build widened it, but only once Instagram had loaded the following reels, a few seconds in. This version widens it before it is first drawn (checked frame by frame on the live player: no frame with the stripe).
+## Contributing
 
-Details and commands: [docs/development.md](docs/development.md#tests).
+Bug reports and pull requests are welcome, most of all when an Instagram redesign lets something slip through. [CONTRIBUTING.md](CONTRIBUTING.md) explains what to put in a report and what to run before a pull request. Changes per version are in [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 

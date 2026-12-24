@@ -32,6 +32,8 @@ scripts/
   generate-icons.py      regenerates all icons (needs Pillow)
 docs/                    the guides
 test.js                  unit and configuration tests (Node's built-in test runner)
+CHANGELOG.md             what changed in each version
+CONTRIBUTING.md          reporting problems, making changes
 LICENSE                  MIT
 ```
 
@@ -208,7 +210,7 @@ Its output lists one update per platform with its runtime (iOS 1.1.0, Android 1.
 
 - **JavaScript only** goes over the air: `content.js`, `content.css`, `page-hook.js` (after `node scripts/build-app-blocker.js`) and everything under `src/`. JavaScript that uses a native module must work without it, as `AntiReelVolume` does, because the Android 1.0.0 build doesn't have it.
 - **Native changes** (a native module, `app.json` settings that end up in the native project, the Expo SDK) need new builds. Give the platform a new `runtimeVersion` (and `expo.version`) when its new build can't run updates made for the old one; until everyone has installed the new build, publish each update for both runtimes (publish, change the platform's `runtimeVersion`, publish again).
-- **The Android 1.1.0 build** (with the volume buttons, waiting for the January build allowance): its JavaScript still runs on 1.0.0, so it can keep `android.runtimeVersion: "1.0.0"`, and the GitHub release's 1.0.0 APK keeps getting updates. Raise `android.versionCode` to 2 so it installs over 1.0.0. The module's Kotlin was compiled locally on 2026-12-19 (`expo prebuild -p android` in a copy, then `gradlew :antireel-volume:compileReleaseKotlin`, with Android Studio's JDK): no errors, no warnings of its own.
+- **The Android 1.1.0 build** (with the volume buttons, not built yet): its JavaScript still runs on 1.0.0, so it can keep `android.runtimeVersion: "1.0.0"`, and installed 1.0.0 APKs keep getting updates. Raise `android.versionCode` to 2 so it installs over 1.0.0. The module's Kotlin was compiled locally on 2026-12-19 (`expo prebuild -p android` in a copy, then `gradlew :antireel-volume:compileReleaseKotlin`, with Android Studio's JDK): no errors, no warnings of its own.
 - Builds made before 2026-12-17's `expo-updates` addition, and the iOS 1.0.0 build (runtime 1.0.0 on iOS is no longer published to), get no further updates.
 
 ---
@@ -312,6 +314,34 @@ In a visible window, it checks:
 The lane is read-only. It never likes, follows, comments, posts or opens messages. It keeps one browser identity and waits about 8 seconds between page loads, because Instagram challenges sessions that look automated. If Instagram shows a security check, the lane stops and says so; solve it in the window yourself.
 
 Results depend on what Instagram serves at the moment; a feed without a reel near the top is reported as "not exercised".
+
+### Test results
+
+- **Extension:** 193 unit and configuration tests, plus a live smoke test against real Instagram in Brave 1.99 (54 checks, all passing on 2026-12-17):
+  - **logged out, throwaway profile:** every redirect rule fires before the page loads; in-page navigation, clicks and Instagram's stale Reels address are handled;
+  - **signed in, test account:**
+    - the Reels menu entry, the profile Reels tab and the Explore grid are hidden, with no empty gap left;
+    - stories, feed posts and Explore search stay;
+    - a reel in the feed plays inline;
+    - clicking it opens only that reel, with no Reels feed behind it;
+  - **hiding rules on synthetic Instagram-shaped elements:** the chat reel player keeps only the shared reel, at full width from the first painted frame, and buttons next to a Reels link stay.
+- **Full screen and sound in the app** (2026-12-19): 212 unit tests now (both behaviours), and the live smoke test's 68 checks in Brave 1.99, all passing, the extension's signed-in lane among them. The app's script was also run on real Instagram, signed in, as the iPhone web view at the app's size:
+  - turning one feed reel's sound on gave every later reel sound as it started, with Instagram's own speaker icon matching;
+  - a tap on a reel in the feed, on a post page and in a profile's grid opened that reel full screen, with sound;
+  - there, one of the six reels Instagram loads was shown, the "For you" menu was hidden, and a swipe, a scroll and the arrow key all left the reel in place; the comments opened and scrolled;
+  - a reel sent in a chat still opened locked, with its speaker icon matching the sound;
+  - Back returned to the feed (at its top).
+
+  Not covered by these checks: stories with the sound turned on.
+- **The calmer home feed and the volume buttons** (2026-12-19): 216 unit tests and 74 smoke checks in Brave 1.99, all passing. On real Instagram, signed in, as the iPhone web view:
+  - loading the home feed opened Following, with the arrow back to For you; Instagram's Home button opened Following without a reload, and on Following scrolled back to the top;
+  - no feed video played on its own while scrolling: each showed a still under Instagram's play icon. A tap on one opened that reel full screen, playing;
+  - For you hid 8 of 13 posts (every one marked suggested or with a Follow button) and showed every other post; with the hidden posts folded rather than removed, Instagram's feed kept its layout (no blank screens while scrolling).
+
+  The iPhone app 1.1.0 was built with EAS (its volume-button module compiled without warnings); the module's Android side compiles too (Gradle, locally), but isn't in an Android build yet. The new feed and the volume buttons were then used in the installed app on a real iPhone, and work there.
+- **App blocker** (the same script the phone apps inject): the same unit tests, and the smoke test's iPhone-emulation lane on real Instagram. Instagram's page accepts its stylesheet, and the redirects work at document start. A reel shared in a chat was checked against Instagram's live player as the iPhone web view at the app's size (393 × 700 points, also with the keyboard's height taken away): the shared reel fills the width and keeps its sound, like, comment and share buttons, and nothing scrolls on.
+- **Android app:** the release APK on the Android Studio emulator (Pixel 9 Pro, Android 17), signed out: first-run notice, bottom bar, blocked app links, Back button, error panel and *Try again*. Over-the-air updates: a published update was downloaded on the next launch and running from the launch after that. Signed-in use, including uploads, has not been tested on Android yet. See [Android emulator testing](#android-emulator-testing).
+- **iPhone app, chat reels:** built with EAS and installed on an iPhone. In the first builds, a reel shared in a chat first lost its buttons and scrolled on to more reels; with that fixed, Instagram's frame still cut off the right side (a black stripe over the buttons, as Instagram's own page does at that size). The next build widened it, but only once Instagram had loaded the following reels, a few seconds in. Since then it is widened before it is first drawn (checked frame by frame on the live player: no frame with the stripe).
 
 ### Android emulator testing
 
