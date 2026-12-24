@@ -30,7 +30,7 @@ scripts/
   build-app-blocker.js   regenerates the app bundle from chrome-extension/
   chrome-smoke-test.js   live test against real Instagram (logged out, signed in, app bundle)
   generate-icons.py      regenerates all icons (needs Pillow)
-docs/                    the guides
+docs/                    the guides, and the README images (docs/images/)
 test.js                  unit and configuration tests (Node's built-in test runner)
 CHANGELOG.md             what changed in each version
 CONTRIBUTING.md          reporting problems, making changes

@@ -1,135 +1,125 @@
-# AntiReel
+<p align="center">
+  <img src="docs/images/banner.png" alt="AntiReel: all of Instagram, none of the endless Reels. Free and open source, for iPhone, Android, Brave and Chrome." width="100%">
+</p>
 
-**Block the Instagram Reels feed in your desktop browser, on Android and on iPhone, and keep the rest of Instagram.**
+<p align="center">
+  <a href="https://github.com/sideswipeishacking/AntiReel/releases/latest/download/AntiReel-android.apk"><img src="https://img.shields.io/badge/Download_for_Android-5a1f96?style=for-the-badge&logo=android&logoColor=white" alt="Download for Android"></a>
+  <a href="#brave-and-chrome"><img src="https://img.shields.io/badge/Add_to_Brave_or_Chrome-5a1f96?style=for-the-badge&logo=brave&logoColor=white" alt="Add to Brave or Chrome"></a>
+  <a href="#iphone"><img src="https://img.shields.io/badge/Build_for_iPhone-5a1f96?style=for-the-badge&logo=apple&logoColor=white" alt="Build for iPhone"></a>
+</p>
 
-The Reels feed is the endless swipe from one reel to the next. AntiReel removes it and leaves everything else as it is:
+You open Instagram to answer a message. Forty minutes later you're still swiping.
 
-| | With AntiReel |
-|---|---|
-| **Stories** | Work as usual |
-| **Home feed** (phone app) | Opens on **Following**: the accounts you follow, newest first. *For you* is one tap away (the arrow at the top), and Instagram's Home button leads back to Following. Suggested posts from accounts you don't follow are hidden, in For you too |
-| **Reels in your home feed** | In the phone app they don't start on their own: each shows a still frame, and a tap opens it full screen. In the browser extension they play right there in the feed, as usual |
-| **Tapping a reel** (in the feed, a message, a profile, a story's "Watch full reel") | Opens **only that reel**. There is no next reel to swipe to. In the phone app it opens **full screen** in Instagram's own player, with sound, like, comment, share and its menu, locked to that one reel (a swipe does nothing); a reel sent in a chat opens the same way, with reply. In the browser extension it opens the reel's post page, with its comments |
-| **Sound** (phone app) | Once you turn the sound on for one video, the videos after it play with sound too (in a chat and full screen), until you mute one again. On iPhone (app 1.1.0) a press of a volume button turns the sound on too, as in Instagram's own app |
-| **Reels tab** (`instagram.com/reels/`) | Gone from the menu; the address opens your home feed |
-| **A profile's Reels tab** | Hidden; `instagram.com/<name>/reels/` opens the profile |
-| **Explore** | Search works; the grid of suggested posts and reels is hidden |
-| **Posts, profiles, messages, notifications** | Untouched |
+AntiReel takes out the part that does that, the endless Reels feed, and leaves you the rest: your friends' posts, stories, messages, profiles and search. You can still watch a reel somebody sends you. There just isn't a next one.
 
-**Jump to:** [Browser extension](#browser-extension-brave-chrome) · [Android app](#android-app) · [iPhone app](#iphone-app) · [Documentation](#documentation) · [Privacy](#privacy) · [Limitations](#limitations) · [Contributing](#contributing)
+## See the difference
 
-AntiReel comes in three parts that share one blocker:
+<p align="center">
+  <img src="docs/images/explore-before-after.png" alt="Instagram's Explore page on two phones. Without AntiReel: a wall of suggested reels and a Reels button in the bottom bar. With AntiReel: only the search box, and no Reels button." width="820">
+</p>
 
-| Part | What it is | Where it blocks Reels |
-|---|---|---|
-| **Browser extension** ([`chrome-extension/`](chrome-extension)) | Manifest V3 extension, loaded unpacked | instagram.com in desktop **Brave** and **Google Chrome** (other Chromium browsers should work but are untested) |
-| **Android app** ([`mobile-app/`](mobile-app)) | Expo / React Native app with its own built-in Instagram browser. **[Download the APK](https://github.com/sideswipeishacking/AntiReel/releases/latest)** | Instagram opened **inside the AntiReel app** |
-| **iPhone app** ([`mobile-app/`](mobile-app)) | The same app, built for iOS. Build it yourself (Apple requires a developer account) | Instagram opened **inside the AntiReel app** |
+This is the same Explore page. The wall of suggestions is gone, search still works, and the Reels button has left the bottom bar.
+
+## What you get in the app
+
+<table>
+  <tr>
+    <td width="50%" align="center"><img src="docs/images/app-feed.png" alt="The home feed in AntiReel, open on Following, with stories at the top and a video waiting to be tapped" width="300"></td>
+    <td width="50%" align="center"><img src="docs/images/app-reel.png" alt="A single reel open full screen in AntiReel, with like, comment and share buttons" width="300"></td>
+  </tr>
+  <tr>
+    <td valign="top"><b>A feed of people you chose</b><br>Opens on Following, newest posts first. Suggested posts are hidden, and videos wait for your tap.</td>
+    <td valign="top"><b>One reel, full screen</b><br>Like it, comment, share it. Swipe up and nothing happens: it's locked to that reel.</td>
+  </tr>
+</table>
+
+And the small things:
+
+- 🔊 **Sound stays on.** Unmute one video and the next ones play with sound too. On iPhone, pressing a volume button does it.
+- 💬 **Reels from friends still work.** Open one from a chat, watch it, reply. It won't lead to another.
+- ⭕ **Stories are untouched.** They play exactly as they always did.
+- 🔄 **Fixes arrive on their own.** The app picks up blocker updates when it starts, without a new install.
+
+## On your computer
+
+<p align="center">
+  <img src="docs/images/extension.png" alt="Instagram in a desktop browser with the AntiReel extension: stories and posts are there, the Reels button in the side menu is gone" width="820">
+</p>
+
+The browser extension removes the Reels button, the Reels tab on profiles and the Explore grid. Clicking a reel opens only that reel, with its comments. There is nothing to set up and no button to press.
+
+## What works where
+
+| | iPhone app | Android app | Brave and Chrome |
+|---|:---:|:---:|:---:|
+| Endless Reels feed blocked | ✅ | ✅ | ✅ |
+| Reels buttons and Explore grid hidden | ✅ | ✅ | ✅ |
+| Stories, posts, messages, search | ✅ | ✅ | ✅ |
+| Tapped reel opens on its own | ✅ full screen | ✅ full screen | ✅ with comments |
+| Feed opens on Following, no suggested posts | ✅ | ✅ | – |
+| Feed videos wait for your tap | ✅ | ✅ | – |
+| Sound stays on | ✅ | ✅ | – |
+| Volume buttons turn the sound on | ✅ | next version | – |
+
+## Get AntiReel
+
+### Android
+
+1. Download **[AntiReel-android.apk](https://github.com/sideswipeishacking/AntiReel/releases/latest/download/AntiReel-android.apk)** on your phone (Android 7.0 or newer).
+2. Open it, and allow the install when Android asks. It isn't from the Play Store, so you may see a warning.
+3. Sign in to Instagram, then close the app fully and open it once more to get the latest version of the blocker.
+
+Android is the newest part: it has only been tested signed out, on an emulator. [Tell me how it goes](https://github.com/sideswipeishacking/AntiReel/issues). More help: **[Android guide](docs/build-android.md)**.
+
+### Brave and Chrome
+
+1. **[Download AntiReel](https://github.com/sideswipeishacking/AntiReel/archive/refs/heads/main.zip)** and unzip it somewhere it can stay.
+2. Open `brave://extensions` or `chrome://extensions` and turn on **Developer mode**.
+3. Click **Load unpacked** and choose the `chrome-extension` folder.
+
+More help: **[browser guide](docs/browser-extension.md)**.
+
+### iPhone
+
+Apple doesn't allow a simple download, so you build your own copy. You don't need a Mac, but you do need a paid Apple Developer membership and a free Expo account. The **[iPhone guide](docs/build-ios.md)** takes you through every step.
 
 > [!IMPORTANT]
-> **The phone apps only filter Instagram inside the app itself.** They cannot change the official Instagram app, Safari, Chrome or other browsers. Neither iOS nor Android lets an app change other apps. To actually lose the Reels feed on your phone, use AntiReel **instead of** the Instagram app: delete the Instagram app, or at least move it off your home screen.
+> The phone app only changes Instagram inside AntiReel. The official Instagram app keeps its Reels, so delete it or move it off your home screen.
 
----
+## Your data stays yours
 
-## Quick start
+AntiReel has no analytics, no ads and no server of its own. You sign in on Instagram's own page, and AntiReel never likes, follows or posts anything for you. The phone app only asks Expo's update service whether there is a newer version.
 
-### Browser extension (Brave, Chrome)
+Everything in detail, including known limits: **[privacy, limits and testing](docs/privacy-and-limits.md)**.
 
-1. Get the files: `git clone https://github.com/sideswipeishacking/AntiReel.git`, or use **Code → Download ZIP** on GitHub and unzip it somewhere permanent.
-2. Open `brave://extensions` (Brave) or `chrome://extensions` (Chrome).
-3. Turn on **Developer mode** (top right).
-4. Click **Load unpacked** and select the **`chrome-extension`** folder (the one that contains `manifest.json`).
-5. Reload any Instagram tabs you already had open.
+## Good to know
 
-There is no button or popup; it simply works on instagram.com. The full guide covers other browsers, updating, removing and troubleshooting: **[docs/browser-extension.md](docs/browser-extension.md)**.
+<details>
+<summary><b>Do I get notifications?</b></summary>
+<br>
+No. AntiReel shows Instagram's website, which can't send push notifications inside an app.
+</details>
 
-### Android app
+<details>
+<summary><b>Can I sign in with Facebook?</b></summary>
+<br>
+No. The app never opens facebook.com, so use your Instagram username and password.
+</details>
 
-1. On your Android phone (Android 7.0 or newer), download **[AntiReel-android.apk](https://github.com/sideswipeishacking/AntiReel/releases/latest/download/AntiReel-android.apk)** from the latest [release](https://github.com/sideswipeishacking/AntiReel/releases/latest).
-2. Open it and allow your browser or Files app to install it when Android asks.
-3. Open **AntiReel** and sign in to Instagram with your username and password.
-4. Close the app completely and open it again once, so it uses the newest blocker.
+<details>
+<summary><b>Some suggested posts still show up. Why?</b></summary>
+<br>
+AntiReel recognises them by Instagram's English labels. Set Instagram to English, or stay on Following, which never has them.
+</details>
 
-Fixes to the blocker arrive over the air: the app downloads them when it starts and uses them from the next start.
+<details>
+<summary><b>Instagram changed and something slipped through. What now?</b></summary>
+<br>
+<a href="https://github.com/sideswipeishacking/AntiReel/issues">Open an issue</a>. Instagram redesigns its pages often, and the hiding sometimes has to catch up. The Reels feed itself is blocked by its address, so it stays blocked.
+</details>
 
-It isn't on the Play Store, so Android treats it as an "unknown app"; Play Protect may ask you to confirm. The full guide covers checking the download, updating, building your own APK and troubleshooting: **[docs/build-android.md](docs/build-android.md)**.
+## Look inside, or help out
 
-### iPhone app
+AntiReel is open source under the [MIT license](LICENSE). See [how it works](docs/development.md), [how to contribute](CONTRIBUTING.md) and [what's new](CHANGELOG.md).
 
-Apple only lets you install apps outside the App Store on devices registered to a paid developer account, so there's no download: you build it yourself in Expo's cloud (EAS Build) and install it on your own iPhone. **No Mac is needed.**
-
-You need a **paid Apple Developer Program membership**, a free **Expo account**, **Node.js 20+** and an **iPhone on iOS 16.4 or later**.
-
-```bash
-npm install -g eas-cli
-```
-
-```bash
-git clone https://github.com/sideswipeishacking/AntiReel.git
-cd AntiReel/mobile-app
-npm install
-npx eas login
-```
-
-Then point the project at your own Expo account and bundle ID, register your iPhone, build and install. Every step is in **[docs/build-ios.md](docs/build-ios.md)**.
-
----
-
-## Documentation
-
-| Guide | What's in it |
-|---|---|
-| **[Browser extension](docs/browser-extension.md)** | Install in Brave, Chrome and other Chromium browsers, check it works, permissions, update, remove, troubleshooting |
-| **[Android app](docs/build-android.md)** | Install the APK, build your own with EAS (or locally), test in the Android Studio emulator, use the app, permissions, troubleshooting |
-| **[iPhone app](docs/build-ios.md)** | Compile it yourself with EAS, install it with Developer Mode, use the app, rebuild, troubleshooting |
-| **[Development](docs/development.md)** | How Instagram's pages behave, how the blocker works, app internals, project layout, tests, live smoke test, test results, manual checklist, fixing it after Instagram changes |
-| **[Changelog](CHANGELOG.md)** | What changed in each version |
-| **[Contributing](CONTRIBUTING.md)** | Reporting a problem, making a change |
-
----
-
-## What AntiReel does not do
-
-- It does not use Instagram's API, does not get around sign-in, security checks or other access controls, and does not change the browser's user agent. It works on Instagram's ordinary web pages.
-- It does not like, follow, post or read anything on your behalf. It only hides and redirects.
-- If Instagram restricts something inside the apps' built-in browser, the app shows that limitation instead of working around it.
-
-## Privacy
-
-None of the parts collects, stores or sends any data, and none contains analytics.
-
-- **Extension:** one permission, *Read and change your data on instagram.com, www.instagram.com and m.instagram.com*. No background worker, no storage, no network requests of its own. It does nothing on any other website.
-- **Phone apps:** no location, contacts, tracking or notifications. On iPhone, Instagram's upload picker can use the **camera, microphone and photo library**; iOS asks you the first time, and never otherwise. On Android the app has no camera, microphone or storage permission at all: uploads go through Android's own picker. The only permissions are network access and seeing whether the phone is online (for updates), and app backups are off. The only thing the apps store themselves is whether you have dismissed the first-run notice. The app's code, the blocker included, is bundled in the app. At each launch the app asks Expo's update server (`u.expo.dev`) whether there is a newer version of that code for its app version; the request carries the platform, the app version, the update channel and a random ID per install, which Expo uses to count installs. A downloaded update takes effect the next time the app starts.
-
-Instagram itself sees your activity as it would in any browser.
-
-## Limitations
-
-- **Only where it is installed.** The extension works only in the browser profile where you loaded it. The apps filter only their own built-in browser (see the note at the top).
-- **Instagram's own limits in a built-in browser.** No push notifications (a web view gets none). "Continue with Facebook" sign-in doesn't work, because the app never opens facebook.com; sign in with your Instagram username and password. Instagram may ask for a security check (a code by email, a captcha) on a new sign-in, as it does in any new browser.
-- **Instagram changes its pages.** Hiding the Reels menu entry, the profile tab and the Explore grid relies on Instagram's current page structure. A redesign can let one of them show again until the blocker is updated. The Reels feed itself stays blocked regardless: its addresses are redirected no matter how the page looks.
-- **Opening a reel reloads the page.** When you tap a reel, AntiReel loads its own page rather than letting Instagram open the Reels feed, so going back to your feed starts it from the top.
-- **Full screen in the app:** if AntiReel turned a reel's sound on for you, your first tap on the video leaves the sound on (Instagram's page still thinks it is muted); the second tap mutes it. Instagram's phone site has no seek bar, so you can't jump within a reel.
-- **Volume buttons:** iPhone only for now (the Android app gets them with its next build). At full volume, volume up changes nothing, so nothing notices the press: press volume down instead.
-- **Suggested posts** are recognised by Instagram's English labels ("Suggested for you", a "Follow" button). With Instagram in another language they stay in For you; Following never has them.
-
-## What has been tested
-
-| Part | Tested |
-|---|---|
-| **All parts** | 216 unit and configuration tests; a live smoke test of 74 checks against real Instagram in Brave 1.99, logged out and signed in (2026-12-19) |
-| **Browser extension** | In Brave. Google Chrome and other Chromium browsers should work but are not tested |
-| **iPhone app** | 1.1.0, installed and in use on a real iPhone |
-| **Android app** | 1.0.0, on the Android Studio emulator, signed out only. Signed-in use, uploads and the 1.1.0 volume buttons are not tested on Android yet |
-
-What each check covers, and how to run them: [docs/development.md](docs/development.md#tests).
-
-## Contributing
-
-Bug reports and pull requests are welcome, most of all when an Instagram redesign lets something slip through. [CONTRIBUTING.md](CONTRIBUTING.md) explains what to put in a report and what to run before a pull request. Changes per version are in [CHANGELOG.md](CHANGELOG.md).
-
-## License
-
-[MIT](LICENSE).
-
-AntiReel is not affiliated with, endorsed by or sponsored by Instagram or Meta. Instagram and Reels are trademarks of Meta Platforms, Inc.
+<sub>Screenshots show real Instagram pages, with AntiReel's blocker running unless marked otherwise, in drawn phone and browser frames. People, photos and captions are replaced with samples. AntiReel is not affiliated with, endorsed by or sponsored by Instagram or Meta. Instagram and Reels are trademarks of Meta Platforms, Inc.</sub>
